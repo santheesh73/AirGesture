@@ -1,0 +1,7 @@
+# Runtime dependencies. Bounded so a surprise major release cannot break or
+# compromise the app. For a hash-locked install see README "Supply chain".
+# NOTE: do not add opencv-python / opencv-python-headless: MediaPipe already
+# brings opencv-contrib-python and the packages clash.
+mediapipe>=0.10.30,<2
+pyautogui>=0.9.54,<1
+numpy>=1.26,<3
