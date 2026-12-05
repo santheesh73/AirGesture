@@ -1,16 +1,24 @@
 """Camera, model and MediaPipe HandLandmarker. The only module that touches them."""
 from __future__ import annotations
 
+import hashlib
+import os
+import re
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from naniksa.config import Config
 
 Point = tuple[float, float]
+
+_CHUNK = 64 * 1024
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 class CameraError(RuntimeError):
@@ -25,17 +33,126 @@ def _info(msg: str) -> None:
     print(f"[naniksa] {msg}", file=sys.stderr)
 
 
-def ensure_model(config: Config) -> Path:
-    """Return the model path, downloading it once if missing."""
+# ------------------------------------------------------------ model download
+def _is_https(url: str) -> bool:
+    return urllib.parse.urlsplit(url).scheme.lower() == "https"
+
+
+class _HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse any redirect that would leave HTTPS (S8)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _is_https(newurl):
+            raise ModelError(f"refusing redirect to non-HTTPS URL: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+Opener = Callable[[str, float], object]
+
+
+def _default_opener(url: str, timeout: float):
+    opener = urllib.request.build_opener(_HttpsOnlyRedirect())
+    return opener.open(url, timeout=timeout)  # nosec B310 # justification: callers pass https URLs only and redirects are re-checked
+
+
+def _download(config: Config, dest: Path, opener: Opener) -> None:
+    """Hardened download: HTTPS only, timeout, size cap, .part file + atomic rename."""
+    url = config.model_url
+    if not _is_https(url):
+        raise ModelError(f"refusing non-HTTPS model URL: {url}")
+    cap = config.max_model_bytes
+    part = dest.with_name(dest.name + ".part")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    _info(f"downloading hand model (one time) to {dest} ...")
+    try:
+        part.unlink(missing_ok=True)
+        with opener(url, config.download_timeout_s) as resp:  # type: ignore[attr-defined]
+            final_url = resp.geturl()
+            if not _is_https(final_url):
+                raise ModelError(f"download ended on a non-HTTPS URL: {final_url}")
+            length = resp.headers.get("Content-Length")
+            if length is not None:
+                try:
+                    declared = int(length)
+                except ValueError:
+                    raise ModelError(f"invalid Content-Length: {length!r}") from None
+                if declared > cap:
+                    raise ModelError(f"model is {declared} bytes, over the {cap}-byte limit")
+            total = 0
+            with open(part, "xb") as fh:
+                while True:
+                    chunk = resp.read(_CHUNK)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > cap:
+                        raise ModelError(f"download exceeded the {cap}-byte limit")
+                    fh.write(chunk)
+                fh.flush()
+                os.fsync(fh.fileno())
+        if total == 0:
+            raise ModelError("downloaded model is empty")
+        os.replace(part, dest)  # atomic: never a half-written model at dest
+    except ModelError:
+        part.unlink(missing_ok=True)
+        raise
+    except (urllib.error.URLError, OSError) as exc:
+        part.unlink(missing_ok=True)
+        raise ModelError(f"download failed: {exc}") from exc
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(_CHUNK), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def pin_path(model_path: Path) -> Path:
+    return model_path.with_name(model_path.name + ".sha256")
+
+
+def ensure_model(config: Config, opener: Opener | None = None) -> Path:
+    """Return a verified model path, downloading it once if missing (S7, S8, S9)."""
     path = Path(config.model_path)
-    if path.is_file():
+    pin = pin_path(path)
+    if not path.is_file():
+        if config.offline:
+            raise ModelError(
+                f"model not found at {path}, and --offline forbids downloading it. "
+                "Run once without --offline to download it, or copy hand_landmarker.task there."
+            )
+        _download(config, path, opener or _default_opener)
+
+    digest = sha256_file(path)
+    fix = (
+        f"If you did not change it, the file may have been tampered with. To re-download, "
+        f"delete {path} and {pin} and run Naniksa again (online). "
+        "If you trust this file, pass its hash with --model-sha256."
+    )
+    if config.model_sha256:
+        if digest != config.model_sha256.lower():
+            raise ModelError(
+                f"model SHA-256 {digest} does not match --model-sha256 "
+                f"{config.model_sha256.lower()}. Refusing to start. {fix}"
+            )
         return path
-    if not config.model_url.startswith("https://"):
-        raise ModelError(f"refusing non-HTTPS model URL: {config.model_url}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _info(f"downloading hand model to {path} ...")
-    with urllib.request.urlopen(config.model_url, timeout=config.download_timeout_s) as resp:  # nosec B310 # justification: scheme checked to be https above
-        path.write_bytes(resp.read(config.max_model_bytes + 1))
+
+    if pin.is_file():
+        pinned = pin.read_text(encoding="ascii", errors="replace").strip().lower()
+        if not _HEX64.fullmatch(pinned):
+            raise ModelError(f"pinned hash file {pin} is corrupted. Refusing to start. {fix}")
+        if digest != pinned:
+            raise ModelError(
+                f"model SHA-256 {digest} does not match the pinned {pinned}. Refusing to start. {fix}"
+            )
+    else:
+        pin.write_text(digest + "\n", encoding="ascii")
+        _info(f"pinned model SHA-256 {digest} in {pin}")
     return path
 
 
