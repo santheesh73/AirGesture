@@ -1,0 +1,29 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Downloaded model and its pinned hash (machine-local, never committed)
+models/
+
+# Logs and audit logs
+*.log
+*.jsonl
+logs/
+
+# Python caches and build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Partial downloads
+*.part
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
