@@ -18,6 +18,8 @@ from naniksa.actions import (
     EmergencyStop,
     PyAutoGUIActuator,
 )
+from naniksa import bindings as binding_rules
+from naniksa.bindings import BindingError
 from naniksa.config import Config
 from naniksa.controller import Controller, State
 from naniksa.gestures import ANCHOR, Gesture, GestureRecognizer
@@ -63,6 +65,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
     p.add_argument("--beta", type=float, help="One Euro beta: higher = less lag on fast moves (default 0.01)")
 
+    cus = p.add_argument_group("custom gestures")
+    cus.add_argument("--gestures", type=Path, metavar="FILE",
+                     help='JSON file of bindings, e.g. {"ROCK": "hotkey:ctrl+c", "PINKY": "double_click"}')
+    cus.add_argument("--bind", action="append", default=[], metavar="GESTURE=ACTION",
+                     help="bind one gesture (repeatable; overrides --gestures), e.g. --bind ROCK=hotkey:alt+tab")
+    cus.add_argument("--list-gestures", action="store_true",
+                     help="show the gesture bindings and allowed actions, then exit")
+
     sec = p.add_argument_group("security")
     sec.add_argument("--start-active", action="store_true",
                      help="start unlocked (default: start locked; open palm 1 s unlocks)")
@@ -104,7 +114,30 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["model_sha256"] = args.model_sha256
     if args.audit_log is not None:
         changes["audit_log_path"] = args.audit_log
+    if args.gestures is not None or args.bind:
+        # Defaults <- file <- --bind. Raises BindingError listing every problem.
+        merged = dict(cfg.bindings)
+        if args.gestures is not None:
+            merged = binding_rules.merge(binding_rules.load_file(args.gestures), merged)
+        if args.bind:
+            merged = binding_rules.merge(binding_rules.parse_bind_args(args.bind), merged)
+        changes["bindings"] = merged
     return dataclasses.replace(cfg, **changes)
+
+
+def describe_bindings(config: Config) -> str:
+    lines = ["Fixed gestures:"]
+    lines += [f"  {name:<12} {role}" for name, role in binding_rules.FIXED.items()]
+    lines.append("Remappable gestures:")
+    for name in binding_rules.REMAPPABLE:
+        action = config.bindings.get(name, "none")
+        default = binding_rules.DEFAULT_BINDINGS[name]
+        note = "" if action == default else f"   (default: {default})"
+        lines.append(f"  {name:<12} {action}{note}")
+    lines.append("Actions: " + ", ".join(binding_rules.CONTINUOUS + binding_rules.DISCRETE)
+                 + ", hotkey:KEY+KEY (up to 4 keys)")
+    lines.append("Hotkey keys: " + " ".join(sorted(binding_rules.ALLOWED_KEYS, key=lambda k: (len(k) > 1, k))))
+    return "\n".join(lines)
 
 
 # ------------------------------------------------------------------- preview
@@ -117,6 +150,7 @@ class OverlayInfo:
     gesture: Gesture = Gesture.NONE
     state: State = State.LOCKED
     palm_progress: float = 0.0
+    action: str = ""  # the custom/bound action of the current gesture, if any
 
 
 def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
@@ -148,7 +182,8 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
     cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
     state_colour = {State.LOCKED: _RED, State.DRAGGING: _ORANGE}.get(info.state, _GREEN)
     cv2.putText(frame, info.state.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.65, state_colour, 2)
-    cv2.putText(frame, info.gesture.name, (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+    label = f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
+    cv2.putText(frame, label, (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
     if info.palm_progress > 0:
         # Progress of the open-palm hold that locks / unlocks.
         cv2.rectangle(frame, (0, _BAR_H), (int(w * info.palm_progress), _BAR_H + 5), state_colour, -1)
@@ -292,8 +327,10 @@ def _loop(config: Config, tracker, controller: Controller) -> None:
 
         if cv2 is None:
             continue
+        action = controller.actions.get(gesture)
         info = OverlayInfo(rate, frame.hands, hand, reason, gesture,
-                           controller.state, controller.palm_progress)
+                           controller.state, controller.palm_progress,
+                           str(action) if action is not None and action.kind != "none" else "")
         draw_overlay(frame.image, info, config, tracker.connections)
         cv2.imshow(WINDOW, frame.image)
         key = cv2.waitKey(1) & 0xFF
@@ -307,10 +344,18 @@ def _loop(config: Config, tracker, controller: Controller) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    config = config_from_args(args)
+    try:
+        config = config_from_args(args)
+    except BindingError as exc:
+        for e in exc.errors:
+            _err(f"gesture binding error: {e}")
+        return EXIT_CONFIG
     errors = config.validate()
     if errors:
         for e in errors:
             _err(f"config error: {e}")
         return EXIT_CONFIG
+    if args.list_gestures:
+        print(describe_bindings(config))
+        return EXIT_OK
     return run(config)
