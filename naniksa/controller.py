@@ -1,4 +1,13 @@
-"""Pure controller: debounced gestures in, Actuator calls out. No I/O of its own."""
+"""Pure controller: debounced gestures in, Actuator calls out. No I/O of its own.
+
+States::
+
+    LOCKED --palm 1 s--> ACTIVE --left pinch--> PINCHING --hold--> DRAGGING
+       ^                   |  ^                    |                  |
+       +---palm 1 s / P ---+  +---- release = click +---- release = mouse_up
+
+Losing the hand releases a held button and never clicks.
+"""
 from __future__ import annotations
 
 import time
@@ -14,7 +23,10 @@ Point = tuple[float, float]
 
 
 class State(Enum):
+    LOCKED = "LOCKED"
     ACTIVE = "ACTIVE"
+    PINCHING = "PINCHING"
+    DRAGGING = "DRAGGING"
 
 
 def map_to_screen(
@@ -44,29 +56,27 @@ class Controller:
         self.config = config
         self.actuator = actuator
         self.clock = clock
-        self.state = State.ACTIVE
-        self._screen = actuator.screen_size()
+        self.state = State.LOCKED if config.start_paused else State.ACTIVE
+        # Locked mode must not touch the actuator at all, so the screen size is
+        # fetched lazily on the first real move.
+        self._screen: tuple[int, int] | None = None
         self._fx = OneEuroFilter(config.min_cutoff, config.beta, config.d_cutoff)
         self._fy = OneEuroFilter(config.min_cutoff, config.beta, config.d_cutoff)
         self._last_pos: tuple[int, int] | None = None
         self._lost_since: float | None = None
+        self._palm_since: float | None = None
+        self._palm_fired = False
+        self._pinch_start = 0.0
+        self._right_latched = False
+        self._last_right = float("-inf")
+        self._scroll_ref: float | None = None
+        self._volume_ref: float | None = None
+        self.last_gesture = Gesture.NONE
 
-    # ----------------------------------------------------------- per frame
-    def update(self, gesture: Gesture | None, anchor: Point | None) -> None:
-        """Advance one frame. ``gesture=None`` means no usable hand this frame."""
-        now = self.clock()
-        if gesture is None or anchor is None:
-            self._no_hand(now)
-            return
-        self._lost_since = None
-        if gesture is Gesture.MOVE:
-            self._move(anchor, now)
-
-    def _no_hand(self, now: float) -> None:
-        if self._lost_since is None:
-            self._lost_since = now
-        if now - self._lost_since >= self.config.hand_lost_grace_s:
-            self._reset_tracking()
+    # ------------------------------------------------------------ queries
+    @property
+    def locked(self) -> bool:
+        return self.state is State.LOCKED
 
     @property
     def hand_lost(self) -> bool:
@@ -76,16 +86,167 @@ class Controller:
             and self.clock() - self._lost_since >= self.config.hand_lost_grace_s
         )
 
-    # ------------------------------------------------------------- helpers
+    @property
+    def palm_progress(self) -> float:
+        """0..1 progress of the open-palm hold that toggles the lock."""
+        if self._palm_since is None or self._palm_fired:
+            return 0.0
+        held = self.clock() - self._palm_since
+        return min(1.0, held / self.config.palm_hold_s)
+
+    # ----------------------------------------------------------- per frame
+    def update(self, gesture: Gesture | None, anchor: Point | None) -> None:
+        """Advance one frame. ``gesture=None`` means no usable hand this frame."""
+        now = self.clock()
+        if gesture is None or anchor is None:
+            self._no_hand(now)
+            return
+        self._lost_since = None
+        self.last_gesture = gesture
+
+        if self._palm_toggle(gesture, now):
+            return
+        if self.state is State.LOCKED:
+            return
+
+        if self.state is State.PINCHING:
+            if gesture is Gesture.LEFT_PINCH:
+                self._feed_filter(anchor, now)  # keep warm, but the cursor stays frozen
+                if now - self._pinch_start >= self.config.drag_hold_s:
+                    self.actuator.mouse_down()
+                    self.state = State.DRAGGING
+                return
+            # Released before the hold time: a click, on release.
+            self.state = State.ACTIVE
+            self.actuator.click("left")
+        elif self.state is State.DRAGGING:
+            if gesture is Gesture.LEFT_PINCH:
+                self._move(anchor, now)
+                return
+            self.state = State.ACTIVE
+            self.actuator.mouse_up()
+
+        self._active(gesture, anchor, now)
+
+    # ---------------------------------------------------------- lock logic
+    def _palm_toggle(self, gesture: Gesture, now: float) -> bool:
+        """Handle the open-palm hold. Returns True if the lock state changed."""
+        if gesture is not Gesture.OPEN_PALM:
+            self._palm_since = None
+            self._palm_fired = False
+            return False
+        if self._palm_since is None:
+            self._palm_since = now
+        if self._palm_fired or now - self._palm_since < self.config.palm_hold_s:
+            return False
+        self._palm_fired = True  # one toggle per hold; lower the hand to re-arm
+        if self.state is State.LOCKED:
+            self.unlock()
+        else:
+            self.lock()
+        return True
+
+    def lock(self, reason: str = "lock") -> None:
+        """Lock: release anything held, then ignore all input until unlocked."""
+        if self.state is State.LOCKED:
+            return
+        self._release()
+        self.state = State.LOCKED
+
+    def unlock(self) -> None:
+        if self.state is not State.LOCKED:
+            return
+        self.state = State.ACTIVE
+        self._reset_tracking()
+
+    def shutdown(self) -> None:
+        """Release any held button. Safe to call more than once."""
+        self._release()
+
+    # -------------------------------------------------------- active state
+    def _active(self, gesture: Gesture, anchor: Point, now: float) -> None:
+        if gesture is not Gesture.RIGHT_PINCH:
+            self._right_latched = False
+        if gesture is not Gesture.SCROLL:
+            self._scroll_ref = None
+        if gesture is not Gesture.VOLUME:
+            self._volume_ref = None
+
+        if gesture is Gesture.MOVE:
+            self._move(anchor, now)
+        elif gesture is Gesture.LEFT_PINCH:
+            # The cursor freezes here so the click lands where the user aimed.
+            self.state = State.PINCHING
+            self._pinch_start = now
+        elif gesture is Gesture.RIGHT_PINCH:
+            self._right_click(now)
+        elif gesture is Gesture.SCROLL:
+            self._scroll(anchor[1])
+        elif gesture is Gesture.VOLUME:
+            self._volume(anchor[1])
+
+    def _right_click(self, now: float) -> None:
+        # One click per pinch, and a cooldown between pinches.
+        if self._right_latched or now - self._last_right < self.config.right_click_cooldown_s:
+            return
+        self._right_latched = True
+        self._last_right = now
+        self.actuator.click("right")
+
+    def _steps(self, ref: float | None, y: float, step: float) -> tuple[int, float]:
+        """Whole steps of vertical travel since ``ref``; hand up (smaller y) is positive."""
+        if ref is None:
+            return 0, y
+        travel = ref - y
+        steps = int(travel / step)  # truncates towards zero
+        return steps, ref - steps * step
+
+    def _scroll(self, y: float) -> None:
+        notches, self._scroll_ref = self._steps(self._scroll_ref, y, self.config.scroll_step)
+        if notches:
+            self.actuator.scroll(notches)
+
+    def _volume(self, y: float) -> None:
+        steps, self._volume_ref = self._steps(self._volume_ref, y, self.config.volume_step)
+        for _ in range(abs(steps)):
+            self.actuator.volume(steps > 0)
+
+    # ----------------------------------------------------------- hand loss
+    def _no_hand(self, now: float) -> None:
+        if self._lost_since is None:
+            self._lost_since = now
+        if now - self._lost_since < self.config.hand_lost_grace_s:
+            return  # brief tracking dropout: keep the current state
+        # Hand lost: release, never click.
+        self._release()
+        self._reset_tracking()
+        self._palm_since = None
+        self._palm_fired = False
+        self.last_gesture = Gesture.NONE
+
+    def _release(self) -> None:
+        if self.state is State.DRAGGING:
+            self.actuator.mouse_up()
+        if self.state in (State.PINCHING, State.DRAGGING):
+            self.state = State.ACTIVE
+
+    # -------------------------------------------------------------- cursor
     def _reset_tracking(self) -> None:
         self._fx.reset()
         self._fy.reset()
+        self._scroll_ref = None
+        self._volume_ref = None
+        self._right_latched = False
+
+    def _feed_filter(self, anchor: Point, now: float) -> tuple[float, float]:
+        if self._screen is None:
+            self._screen = self.actuator.screen_size()
+        x, y = map_to_screen(anchor, self.config, self._screen)
+        return self._fx(x, now), self._fy(y, now)
 
     def _move(self, anchor: Point, now: float) -> None:
-        x, y = map_to_screen(anchor, self.config, self._screen)
-        fx = self._fx(x, now)
-        fy = self._fy(y, now)
-        w, h = self._screen
+        fx, fy = self._feed_filter(anchor, now)
+        w, h = self._screen or self.actuator.screen_size()
         m = self.config.edge_margin_px
         pos = (
             int(round(min(max(fx, m), w - 1 - m))),

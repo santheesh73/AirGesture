@@ -4,7 +4,7 @@ import dataclasses
 
 from naniksa.actions import Actuator, DryRunActuator
 from naniksa.config import Config
-from naniksa.controller import Controller, map_to_screen
+from naniksa.controller import Controller, State, map_to_screen
 from naniksa.gestures import Gesture
 from tests.conftest import FakeClock
 
@@ -14,6 +14,7 @@ CENTRE = (0.5, 0.375)  # centre of the active box
 
 
 def make(clock: FakeClock, **overrides):
+    overrides.setdefault("start_paused", False)
     cfg = dataclasses.replace(Config(), **overrides)
     act = DryRunActuator(SCREEN)
     return Controller(cfg, act, clock=clock), act
@@ -66,3 +67,169 @@ def test_other_gestures_do_not_move(clock):
     ctrl, act = make(clock)
     feed(ctrl, clock, G.FIST, frames=10, dx=0.01)
     assert act.calls == []
+
+
+def pinch(ctrl, clock, seconds, anchor=CENTRE):
+    feed(ctrl, clock, G.LEFT_PINCH, anchor=anchor, frames=round(seconds * 30))
+
+
+def test_quick_pinch_is_exactly_one_click_on_release(clock):
+    ctrl, act = make(clock)
+    feed(ctrl, clock, G.MOVE, frames=5)
+    pinch(ctrl, clock, 0.2)
+    assert act.non_moves() == []  # nothing yet: the click comes on release
+    feed(ctrl, clock, G.MOVE, frames=5)
+    assert act.non_moves() == [("click", "left")]
+
+
+def test_cursor_freezes_during_pinch(clock):
+    ctrl, act = make(clock)
+    feed(ctrl, clock, G.MOVE, frames=10)
+    moves_before = len(act.named("move_to"))
+    feed(ctrl, clock, G.LEFT_PINCH, frames=10, dx=0.01)
+    assert len(act.named("move_to")) == moves_before
+    assert ctrl.state is State.PINCHING
+
+
+def test_long_pinch_drags(clock):
+    ctrl, act = make(clock)
+    feed(ctrl, clock, G.MOVE, frames=5)
+    pinch(ctrl, clock, 0.5)
+    assert ctrl.state is State.DRAGGING
+    assert act.non_moves() == [("mouse_down",)]
+    before = act.position
+    feed(ctrl, clock, G.LEFT_PINCH, frames=15, dx=0.01)  # the cursor follows while dragging
+    assert act.position != before
+    feed(ctrl, clock, G.MOVE, frames=2)
+    assert act.non_moves() == [("mouse_down",), ("mouse_up",)]
+    assert ctrl.state is State.ACTIVE
+
+
+def test_right_click_once_per_pinch_with_cooldown(clock):
+    ctrl, act = make(clock)
+    feed(ctrl, clock, G.RIGHT_PINCH, frames=30)  # held for 1 s: still one click
+    assert act.named("click") == [("click", "right")]
+    feed(ctrl, clock, G.MOVE, frames=3)
+    feed(ctrl, clock, G.RIGHT_PINCH, frames=3)  # new pinch after cooldown: click 2
+    assert len(act.named("click")) == 2
+    feed(ctrl, clock, G.MOVE, frames=3)
+    feed(ctrl, clock, G.RIGHT_PINCH, frames=3)  # 0.2 s after click 2: inside cooldown
+    assert len(act.named("click")) == 2
+    feed(ctrl, clock, G.MOVE, frames=20)
+    feed(ctrl, clock, G.RIGHT_PINCH, frames=3)
+    assert len(act.named("click")) == 3
+
+
+def test_scroll_up_and_down(clock):
+    ctrl, act = make(clock)
+    step = ctrl.config.scroll_step
+    end = feed(ctrl, clock, G.SCROLL, anchor=(0.5, 0.5), frames=10, dy=-step / 2)  # hand up
+    ups = sum(n for _, n in act.named("scroll"))
+    assert ups == 4  # first frame sets the reference; 9 half-steps = 4 whole notches
+    feed(ctrl, clock, G.SCROLL, anchor=end, frames=20, dy=step / 2)  # hand down
+    total = sum(n for _, n in act.named("scroll"))
+    assert total < 0 and all(isinstance(n, int) for _, n in act.named("scroll"))
+
+
+def test_volume_up_and_down(clock):
+    ctrl, act = make(clock)
+    step = ctrl.config.volume_step
+    end = feed(ctrl, clock, G.VOLUME, anchor=(0.5, 0.5), frames=7, dy=-step / 2)
+    assert act.named("volume") == [("volume", "up")] * 3
+    feed(ctrl, clock, G.VOLUME, anchor=end, frames=5, dy=step / 2)
+    assert act.named("volume")[3:] == [("volume", "down")] * 2
+
+
+def test_scroll_reference_resets_between_gestures(clock):
+    ctrl, act = make(clock)
+    feed(ctrl, clock, G.SCROLL, anchor=(0.5, 0.5), frames=2)
+    feed(ctrl, clock, G.FIST, anchor=(0.5, 0.2), frames=2)  # move hand while resting
+    feed(ctrl, clock, G.SCROLL, anchor=(0.5, 0.2), frames=2)
+    assert act.named("scroll") == []
+
+
+def test_lock_blocks_everything(clock):
+    ctrl, act = make(clock)
+    ctrl.lock()
+    for g in (G.MOVE, G.LEFT_PINCH, G.MOVE, G.RIGHT_PINCH, G.SCROLL, G.VOLUME):
+        feed(ctrl, clock, g, frames=20, dy=-0.01)
+    assert act.calls == []
+
+
+def test_hand_lost_mid_drag_releases_without_click(clock):
+    ctrl, act = make(clock)
+    pinch(ctrl, clock, 0.5)
+    assert ctrl.state is State.DRAGGING
+    feed(ctrl, clock, None, anchor=None, frames=10)
+    assert act.non_moves() == [("mouse_down",), ("mouse_up",)]
+    assert ctrl.state is State.ACTIVE
+
+
+def test_hand_lost_mid_pinch_does_nothing(clock):
+    ctrl, act = make(clock)
+    pinch(ctrl, clock, 0.2)
+    feed(ctrl, clock, None, anchor=None, frames=10)
+    feed(ctrl, clock, G.MOVE, frames=5)  # hand returns: still no click
+    assert act.non_moves() == []
+
+
+def test_brief_dropout_keeps_drag(clock):
+    ctrl, act = make(clock)
+    pinch(ctrl, clock, 0.5)
+    feed(ctrl, clock, None, anchor=None, frames=2)  # 67 ms < 150 ms grace
+    assert ctrl.state is State.DRAGGING
+    feed(ctrl, clock, G.LEFT_PINCH, frames=5)
+    assert act.non_moves() == [("mouse_down",)]
+
+
+def test_lock_mid_drag_releases_button(clock):
+    ctrl, act = make(clock)
+    pinch(ctrl, clock, 0.5)
+    ctrl.lock("key")
+    assert ctrl.state is State.LOCKED
+    assert act.non_moves() == [("mouse_down",), ("mouse_up",)]
+
+
+def test_shutdown_mid_drag_releases_button_once(clock):
+    ctrl, act = make(clock)
+    pinch(ctrl, clock, 0.5)
+    ctrl.shutdown()
+    ctrl.shutdown()
+    assert act.non_moves() == [("mouse_down",), ("mouse_up",)]
+
+
+def test_palm_hold_toggles_lock(clock):
+    ctrl, act = make(clock)
+    feed(ctrl, clock, G.OPEN_PALM, frames=20)
+    assert ctrl.state is State.ACTIVE and 0 < ctrl.palm_progress < 1
+    feed(ctrl, clock, G.OPEN_PALM, frames=15)
+    assert ctrl.state is State.LOCKED
+    feed(ctrl, clock, G.OPEN_PALM, frames=60)  # keep holding: no second toggle
+    assert ctrl.state is State.LOCKED
+    feed(ctrl, clock, G.FIST, frames=2)
+    feed(ctrl, clock, G.OPEN_PALM, frames=32)
+    assert ctrl.state is State.ACTIVE
+
+
+def test_full_pipeline_synthetic_hand_click_and_drag(clock):
+    """Landmarks -> recognizer (hysteresis + debounce) -> controller -> actuator."""
+    from naniksa.gestures import ANCHOR, GestureRecognizer
+    from tests.conftest import make_hand
+
+    ctrl, act = make(clock)
+    rec = GestureRecognizer(ctrl.config)
+    point = make_hand(index=True, middle=False, ring=False, pinky=False)
+    pinched = make_hand(index=True, middle=False, ring=False, pinky=False, pinch="index")
+
+    def run(lm, frames):
+        for _ in range(frames):
+            clock.tick()
+            ctrl.update(rec.update(lm), lm[ANCHOR])
+
+    run(point, 10)
+    run(pinched, 6)  # ~0.1 s of stable pinch
+    run(point, 6)
+    assert act.non_moves() == [("click", "left")]
+    run(pinched, 25)  # ~0.75 s: becomes a drag
+    run(point, 6)
+    assert act.non_moves()[1:] == [("mouse_down",), ("mouse_up",)]
