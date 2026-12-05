@@ -10,7 +10,7 @@ so it is built to be **local, minimal and safe by default**.
 | Camera frames | Processed in memory, one frame at a time, then discarded. **Never written to disk and never sent over the network.** The preview window shows them only on your screen. |
 | Hand landmarks | Kept in memory for the current frame plus a few values for smoothing. Never stored. |
 | Network | Used for exactly one thing: the one-time HTTPS download of the hand model from Google's MediaPipe model storage. `--offline` makes any network access impossible. |
-| Audit log (optional) | Only with `--audit-log PATH`: JSON lines with a timestamp and the event (`click`, `mouse_down`, `mouse_up`, `scroll`, `volume`, `lock`, `unlock`, `auto_lock`, `session_start`, `session_end`) plus small fields (button, notches, direction). **Never** cursor positions, moves, images or screen contents. Created with `0600` permissions (owner only). |
+| Audit log (optional) | Only with `--audit-log PATH`: JSON lines with a timestamp and the event (`click`, `mouse_down`, `mouse_up`, `scroll`, `volume`, `hotkey`, `lock`, `unlock`, `auto_lock`, `session_start`, `session_end`) plus small fields (button, notches, direction, shortcut key names). **Never** cursor positions, moves, images or screen contents. Created with `0600` permissions (owner only). |
 | Telemetry, accounts, analytics | None. |
 
 ## Protections
@@ -30,6 +30,7 @@ so it is built to be **local, minimal and safe by default**.
 | S11 | Config validation | Every setting is range-checked at startup. All problems are listed at once, with exit code 2. |
 | S12 | Minimal audit log | See *Data handling* above. |
 | S13 | Least privilege | Runs as a normal user and needs no administrator rights. On macOS it needs Camera and Accessibility permissions only (see the README); revoke them after use. |
+| — | Custom gestures | Only `RIGHT_PINCH`, `SCROLL`, `VOLUME`, `FIST`, `PINKY` and `ROCK` can be rebound; cursor, click/drag and lock gestures are fixed. Shortcuts use an allow-list of key names (no free text, no launching programs), fire once per pose with a cooldown, are capped at 2 per second, never fire while locked, and are audit-logged. Binding files are JSON only, at most 64 KB, and every problem is reported at startup (exit code 2). |
 | S14 | Supply chain | Bounded dependency versions; hash-locked install documented (`pip-compile --generate-hashes` + `--require-hashes`); `pip-audit` and `bandit` are part of every check. Each `# nosec` carries a written justification on the same line. |
 
 Every protection has automated tests in `tests/` (mostly `tests/test_security.py`).
@@ -42,6 +43,8 @@ Every protection has automated tests in `tests/` (mostly `tests/test_security.py
 - **Use `--no-preview` when screen sharing** if you don't want others to see
   your camera image.
 - **Keep the emergency stop in mind:** move the real mouse into a screen corner.
+- **Choose custom shortcuts carefully:** anyone in front of an unlocked camera
+  can trigger them. Avoid binding shortcuts that send, delete or pay for things.
 - **Protect the audit log** if you enable it. It shows when you clicked and
   scrolled. Don't put it in a shared or synced folder.
 - **Keep dependencies updated** and re-run `pip-audit -r requirements.txt`.

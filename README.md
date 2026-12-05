@@ -136,16 +136,81 @@ mapped onto the whole screen, so small hand movements cover the whole display.
 | **Volume** | Index + middle + ring up | Move your hand up for louder, down for quieter |
 | **Lock / unlock** | All four fingers up (open palm), hold 1 s | Toggles the lock |
 | **Rest** | Fist | Does nothing: use it to reposition your hand |
+| *Pinky* | Only the pinky up | Nothing by default: bind it to an action (see below) |
+| *Rock* | Index + pinky up | Nothing by default: bind it to an action (see below) |
 
 While you pinch, the cursor **freezes** so the click lands exactly where you aimed.
 
 The preview shows:
 - the state (LOCKED / ACTIVE / PINCHING / DRAGGING)
-- the recognised gesture and the FPS
+- the recognised gesture (and its custom action, if one is bound) and the FPS
 - "More than one hand - ignored" or "Hand not allowed - ignored"
 - the footer "Processed locally - nothing saved"
 
 `P` locks immediately.
+
+### Custom gestures
+
+You can change what most poses do, and bind keyboard shortcuts to them.
+
+| Kind | Gestures |
+|---|---|
+| **Remappable** | `RIGHT_PINCH`, `SCROLL`, `VOLUME`, `FIST`, `PINKY`, `ROCK` |
+| **Fixed** | `MOVE` (cursor), `LEFT_PINCH` (click and drag) and `OPEN_PALM` (lock). These stay fixed so no binding can weaken the safety features. |
+
+Actions you can bind:
+
+| Action | Effect |
+|---|---|
+| `scroll`, `volume` | Driven by moving your hand up and down, like the built-in poses |
+| `left_click`, `right_click`, `double_click` | One click (or a double click) each time you make the pose |
+| `hotkey:KEY+KEY` | A keyboard shortcut of up to 4 keys, for example `hotkey:ctrl+c`, `hotkey:alt+tab` or `hotkey:ctrl+shift+t` |
+| `none` | Do nothing |
+
+Keys you can use in a shortcut:
+
+| Group | Keys |
+|---|---|
+| Letters and digits | `a`–`z`, `0`–`9` |
+| Function keys | `f1`–`f12` |
+| Modifiers | `ctrl`, `shift`, `alt`, `win`, `command`, `option` |
+| Editing | `tab`, `enter`, `esc`, `space`, `backspace`, `delete`, `insert` |
+| Navigation | arrow keys (`left`, `right`, `up`, `down`), `home`, `end`, `pageup`, `pagedown` |
+| Media | `printscreen`, `playpause`, `nexttrack`, `prevtrack`, `volumemute` |
+
+Typing text and launching programs are deliberately not possible.
+
+Put your bindings in a JSON file (see [`gestures.example.json`](gestures.example.json)):
+
+```json
+{ "ROCK": "hotkey:alt+tab", "PINKY": "double_click" }
+```
+
+```bash
+python -m naniksa --gestures my-gestures.json
+```
+
+Or bind gestures on the command line; `--bind` overrides the file:
+
+```bash
+python -m naniksa --bind ROCK=hotkey:ctrl+c --bind PINKY=double_click
+```
+
+Check what is active without starting the camera:
+
+```bash
+python -m naniksa --gestures my-gestures.json --list-gestures
+```
+
+How bindings behave:
+- A one-shot action fires **once per pose**: lower your hand or change pose to fire it again.
+- The same pose has a 0.6 s cooldown between firings.
+- Shortcuts are capped at 2 per second, and clicks (including the two of a
+  double click) at 4 per second.
+- Nothing fires while Naniksa is locked.
+- With `--audit-log`, every shortcut is logged by its key names.
+- **Bind only shortcuts you'd be happy for anyone in front of your unlocked
+  camera to trigger.**
 
 ## 5. Command-line options
 
@@ -156,6 +221,10 @@ The preview shows:
 | `--no-preview` | No window, e.g. while screen sharing. Stop with `Ctrl+C`. The `P` key needs the window, so lock with an open palm. |
 | `--min-cutoff F` | One Euro smoothing (default 1.2). Lower = steadier but laggier. |
 | `--beta F` | One Euro speed response (default 0.01). Higher = less lag on fast moves. |
+| **Custom gestures** | |
+| `--gestures FILE` | Load gesture bindings from a JSON file |
+| `--bind GESTURE=ACTION` | Bind one gesture; repeat it for several; overrides `--gestures` |
+| `--list-gestures` | Show the active bindings and the allowed actions and keys, then exit |
 | **Security** | |
 | `--start-active` | Start unlocked (default: start locked) |
 | `--hand any\|left\|right` | Only this hand may control the computer |
@@ -182,6 +251,8 @@ Every message starts with `[naniksa]`, and errors go to stderr.
   is deliberately smaller than the camera view, so the edges are easy to reach.
 - **Pinch flickers or clicks by accident:** light your hand evenly from the
   front, keep the palm facing the camera, and sit about 40–80 cm away.
+- **Double-clicking by pinching twice is too slow:** bind a pose to
+  `double_click`, for example `--bind PINKY=double_click`.
 - **Clicks feel late:** a gesture must be stable for 3 frames (about 0.1 s)
   before it counts, which filters out flicker.
 - **Low FPS:** close other apps that use the camera, add light (dark scenes

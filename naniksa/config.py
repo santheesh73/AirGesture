@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Mapping
+
+from naniksa.bindings import DEFAULT_BINDINGS, binding_errors
 
 #: Default location for the downloaded model (next to the package, git-ignored).
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
@@ -46,7 +49,9 @@ class Config:
 
     # --- Controller timing ---------------------------------------------
     drag_hold_s: float = 0.45
-    right_click_cooldown_s: float = 0.6
+    #: Minimum time between two firings of the same one-shot action
+    #: (right click, double click, hotkey, ...).
+    action_cooldown_s: float = 0.6
     palm_hold_s: float = 1.0
     #: Brief tracking dropouts shorter than this are ignored, so a 1-frame
     #: miss does not end a drag. Longer gaps count as "hand lost".
@@ -82,12 +87,18 @@ class Config:
     click_window_s: float = 1.0
     max_scroll_notches_per_frame: int = 10
     max_volume_steps_per_frame: int = 3
+    #: Keyboard shortcuts fired by custom bindings, over the same window.
+    max_hotkeys_per_second: float = 2.0
     #: S7: expected SHA-256 of the model (hex). None = pin on first download.
     model_sha256: str | None = None
     #: S9: never touch the network.
     offline: bool = False
     #: S12: optional JSON-lines audit log path.
     audit_log_path: Path | None = None
+
+    # --- Custom gestures -------------------------------------------------
+    #: Gesture name -> action for the remappable poses (see naniksa/bindings.py).
+    bindings: Mapping[str, str] = field(default_factory=lambda: dict(DEFAULT_BINDINGS))
 
     # --- App ------------------------------------------------------------
     show_preview: bool = True
@@ -151,7 +162,7 @@ class Config:
         int_range("stable_frames", 1, 30)
 
         in_range("drag_hold_s", 0.05, 5.0)
-        in_range("right_click_cooldown_s", 0.0, 10.0)
+        in_range("action_cooldown_s", 0.0, 10.0)
         in_range("palm_hold_s", 0.2, 10.0)
         in_range("hand_lost_grace_s", 0.0, 2.0)
         in_range("scroll_step", 0.0, 1.0, lo_open=True)
@@ -179,6 +190,11 @@ class Config:
                   "max_clicks_per_second * click_window_s must allow at least one click")
         int_range("max_scroll_notches_per_frame", 1, 100)
         int_range("max_volume_steps_per_frame", 1, 20)
+        in_range("max_hotkeys_per_second", 0.0, 10.0, lo_open=True)
+        if is_num(self.max_hotkeys_per_second) and is_num(self.click_window_s):
+            check(self.max_hotkeys_per_second * self.click_window_s >= 1,
+                  "max_hotkeys_per_second * click_window_s must allow at least one hotkey")
+        errors.extend(f"binding: {e}" for e in binding_errors(self.bindings))
         check(isinstance(self.offline, bool), "offline must be true or false")
         in_range("fps_smoothing", 0.0, 1.0, lo_open=True)
         return errors

@@ -7,8 +7,11 @@ States::
        +---palm 1 s / P ---+  +---- release = click +---- release = mouse_up
 
 Losing the hand releases a held button and never clicks. No hand for
-``auto_lock_seconds`` locks (S2). Clicks are rate limited and scroll / volume
-are capped per frame (S4).
+``auto_lock_seconds`` locks (S2). Clicks and hotkeys are rate limited and
+scroll / volume are capped per frame (S4).
+
+MOVE, LEFT_PINCH and OPEN_PALM have fixed roles. Every other pose runs the
+action bound to it in ``config.bindings`` (see bindings.py).
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ from enum import Enum
 from typing import Callable
 
 from naniksa.actions import Actuator
+from naniksa.bindings import Action, parse_action
 from naniksa.config import Config
 from naniksa.filters import OneEuroFilter
 from naniksa.gestures import Gesture
@@ -68,6 +72,15 @@ class Controller:
             clock,
         )
         self.clicks_refused = 0
+        self._hotkeys = RateLimiter(
+            max(1, int(config.max_hotkeys_per_second * config.click_window_s)),
+            config.click_window_s,
+            clock,
+        )
+        self.hotkeys_refused = 0
+        self.actions: dict[Gesture, Action] = {
+            Gesture[name]: parse_action(action) for name, action in config.bindings.items()
+        }
         self.state = State.LOCKED if config.start_paused else State.ACTIVE
         # Locked mode must not touch the actuator at all, so the screen size is
         # fetched lazily on the first real move.
@@ -79,8 +92,9 @@ class Controller:
         self._palm_since: float | None = None
         self._palm_fired = False
         self._pinch_start = 0.0
-        self._right_latched = False
-        self._last_right = float("-inf")
+        self._prev_gesture: Gesture | None = None
+        self._latched = False  # a one-shot action already fired for this hold
+        self._last_fire: dict[Gesture, float] = {}
         self._scroll_ref: float | None = None
         self._volume_ref: float | None = None
         self.last_gesture = Gesture.NONE
@@ -186,11 +200,12 @@ class Controller:
 
     # -------------------------------------------------------- active state
     def _active(self, gesture: Gesture, anchor: Point, now: float) -> None:
-        if gesture is not Gesture.RIGHT_PINCH:
-            self._right_latched = False
-        if gesture is not Gesture.SCROLL:
+        if gesture is not self._prev_gesture:
+            # A new gesture starts fresh: no carried-over scroll/volume travel,
+            # and its one-shot action may fire once.
+            self._prev_gesture = gesture
+            self._latched = False
             self._scroll_ref = None
-        if gesture is not Gesture.VOLUME:
             self._volume_ref = None
 
         if gesture is Gesture.MOVE:
@@ -199,27 +214,46 @@ class Controller:
             # The cursor freezes here so the click lands where the user aimed.
             self.state = State.PINCHING
             self._pinch_start = now
-        elif gesture is Gesture.RIGHT_PINCH:
-            self._right_click(now)
-        elif gesture is Gesture.SCROLL:
-            self._scroll(anchor[1])
-        elif gesture is Gesture.VOLUME:
-            self._volume(anchor[1])
-
-    def _right_click(self, now: float) -> None:
-        # One click per pinch, and a cooldown between pinches.
-        if self._right_latched or now - self._last_right < self.config.right_click_cooldown_s:
-            return
-        self._right_latched = True
-        self._last_right = now
-        self._click("right")
-
-    def _click(self, button: str) -> None:
-        # S4: at most max_clicks_per_second clicks, left and right combined.
-        if self._clicks.allow():
-            self.actuator.click(button)
         else:
-            self.clicks_refused += 1
+            action = self.actions.get(gesture)
+            if action is not None:
+                self._run(gesture, action, anchor[1], now)
+
+    def _run(self, gesture: Gesture, action: Action, y: float, now: float) -> None:
+        if action.kind == "scroll":
+            self._scroll(y)
+        elif action.kind == "volume":
+            self._volume(y)
+        elif action.kind != "none":
+            self._one_shot(gesture, action, now)
+
+    def _one_shot(self, gesture: Gesture, action: Action, now: float) -> None:
+        # Fire once per hold of the pose, with a cooldown between holds.
+        last = self._last_fire.get(gesture, float("-inf"))
+        if self._latched or now - last < self.config.action_cooldown_s:
+            return
+        self._latched = True
+        self._last_fire[gesture] = now
+        if action.kind == "left_click":
+            self._click("left")
+        elif action.kind == "right_click":
+            self._click("right")
+        elif action.kind == "double_click":
+            self._click("left", count=2)
+        elif action.kind == "hotkey":
+            if self._hotkeys.allow():
+                self.actuator.hotkey(action.keys)
+            else:
+                self.hotkeys_refused += 1
+
+    def _click(self, button: str, count: int = 1) -> None:
+        # S4: at most max_clicks_per_second clicks, left and right combined.
+        # A double click is two clicks and is only sent if both fit.
+        if self._clicks.allow(count):
+            for _ in range(count):
+                self.actuator.click(button)
+        else:
+            self.clicks_refused += count
 
     def _steps(self, ref: float | None, y: float, step: float) -> tuple[int, float]:
         """Whole steps of vertical travel since ``ref``; hand up (smaller y) is positive."""
@@ -277,7 +311,8 @@ class Controller:
         self._fy.reset()
         self._scroll_ref = None
         self._volume_ref = None
-        self._right_latched = False
+        self._latched = False
+        self._prev_gesture = None
 
     def _feed_filter(self, anchor: Point, now: float) -> tuple[float, float]:
         if self._screen is None:
