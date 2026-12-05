@@ -16,7 +16,7 @@ from naniksa.actions import (
     PyAutoGUIActuator,
 )
 from naniksa.config import Config
-from naniksa.controller import Controller
+from naniksa.controller import Controller, State
 from naniksa.gestures import ANCHOR, Gesture, GestureRecognizer
 from naniksa.hand_tracker import (
     CameraError,
@@ -85,6 +85,8 @@ class OverlayInfo:
     selected: Hand | None
     reason: str
     gesture: Gesture = Gesture.NONE
+    state: State = State.LOCKED
+    palm_progress: float = 0.0
 
 
 def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
@@ -109,10 +111,17 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
             cv2.line(frame, pts[a], pts[b], colour, 2)
         for pt in pts:
             cv2.circle(frame, pt, 3, _WHITE, -1)
+        if hand is info.selected:
+            cv2.circle(frame, pts[ANCHOR], 9, _ORANGE, 2)  # the pointer anchor
 
     # Top status bar.
     cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
-    cv2.putText(frame, info.gesture.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+    state_colour = {State.LOCKED: _RED, State.DRAGGING: _ORANGE}.get(info.state, _GREEN)
+    cv2.putText(frame, info.state.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.65, state_colour, 2)
+    cv2.putText(frame, info.gesture.name, (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+    if info.palm_progress > 0:
+        # Progress of the open-palm hold that locks / unlocks.
+        cv2.rectangle(frame, (0, _BAR_H), (int(w * info.palm_progress), _BAR_H + 5), state_colour, -1)
     cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
 
     note = {
@@ -180,11 +189,16 @@ def run(config: Config) -> int:
                 fps = inst if fps == 0 else fps + config.fps_smoothing * (inst - fps)
 
             if cv2 is not None:
-                draw_overlay(frame.image, OverlayInfo(fps, frame.hands, hand, reason, gesture), config, tracker.connections)
+                draw_overlay(frame.image, OverlayInfo(
+                        fps, frame.hands, hand, reason, gesture,
+                        controller.state, controller.palm_progress,
+                    ), config, tracker.connections)
                 cv2.imshow(WINDOW, frame.image)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), ord("Q"), 27):
                     break
+                if key in (ord("p"), ord("P")):
+                    controller.lock("key")
                 if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                     break
     except CameraError as exc:
@@ -195,6 +209,8 @@ def run(config: Config) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        # S5: never leave a mouse button held, whatever happened above.
+        controller.shutdown()
         tracker.close()
         if cv2 is not None:
             cv2.destroyAllWindows()

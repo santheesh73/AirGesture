@@ -69,6 +69,10 @@ class Config:
     beta: float = 0.01
     d_cutoff: float = 1.0
 
+    # --- Security -------------------------------------------------------
+    #: S1: start locked; an open palm held for palm_hold_s unlocks.
+    start_paused: bool = True
+
     # --- App ------------------------------------------------------------
     show_preview: bool = True
     dry_run: bool = False
