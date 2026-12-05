@@ -28,22 +28,25 @@ class RateLimiter:
         self._clock = clock
         self._events: collections.deque[float] = collections.deque()
 
-    def allow(self) -> bool:
-        """Record and allow an event, or refuse it if the window is full."""
+    def allow(self, cost: int = 1) -> bool:
+        """Record and allow ``cost`` events at once, or refuse them all.
+
+        A double click costs 2: it is allowed only if both clicks fit.
+        """
         now = self._clock()
         while self._events and now - self._events[0] >= self.window_s:
             self._events.popleft()
-        if len(self._events) >= self.max_events:
+        if len(self._events) + cost > self.max_events:
             return False
-        self._events.append(now)
+        self._events.extend([now] * cost)
         return True
 
 
 class AuditLogActuator:
     """Wraps an actuator and appends one JSON line per meaningful action.
 
-    Logged: clicks, mouse down/up, scroll, volume, lock/unlock/auto-lock,
-    session start/end. Never logged: cursor moves, images, screen contents.
+    Logged: clicks, mouse down/up, scroll, volume, hotkeys (key names only),
+    lock/unlock/auto-lock, session start/end. Never logged: cursor moves, images, screen contents.
     The file is created with 0600 permissions (owner read/write only).
     """
 
@@ -108,6 +111,10 @@ class AuditLogActuator:
     def volume(self, up: bool) -> None:
         self.inner.volume(up)
         self.log_event("volume", direction="up" if up else "down")
+
+    def hotkey(self, keys: tuple[str, ...]) -> None:
+        self.inner.hotkey(keys)
+        self.log_event("hotkey", keys="+".join(keys))
 
 
 class NetworkDisabledError(OSError):

@@ -132,7 +132,7 @@ def test_click_flood_capped(clock):
 
 
 def test_left_and_right_clicks_share_the_limit(clock):
-    c, act = ctrl(clock, start_paused=False, right_click_cooldown_s=0)
+    c, act = ctrl(clock, start_paused=False, action_cooldown_s=0)
     for _ in range(3):
         quick_click(c, clock)
         feed(c, clock, G.RIGHT_PINCH, frames=1)

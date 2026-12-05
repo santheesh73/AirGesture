@@ -40,6 +40,7 @@ naniksa/
   filters.py       One Euro filter
   actions.py       Actuator protocol, PyAutoGUIActuator, DryRunActuator
   security.py      RateLimiter, AuditLogActuator, disable_network()
+  bindings.py      pure: custom gesture -> action bindings, hotkey allow-list, JSON loading
   config.py        Config dataclass + validate()
 tests/             conftest.py (make_hand, FakeClock), test_*.py
 ```
@@ -49,7 +50,7 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
 - Only `hand_tracker.py` touches the camera or model; only `actions.py` touches the OS.
   Everything else is pure logic with no I/O.
 - The controller depends on the `Actuator` protocol (`screen_size`, `move_to`,
-  `mouse_down`, `mouse_up`, `click(button)`, `scroll(notches)`, `volume(up)`),
+  `mouse_down`, `mouse_up`, `click(button)`, `scroll(notches)`, `volume(up)`, `hotkey(keys)`),
   never on PyAutoGUI, and takes an injectable `clock` (default `time.monotonic`).
 - Per frame: capture → mirror → detect → select exactly one allowed hand → classify
   → debounce → state machine → smooth → actuator → preview.
@@ -64,6 +65,12 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
   gap ≤ middle gap), RIGHT_PINCH (thumb–middle, closer than index), SCROLL (index+middle),
   VOLUME (index+middle+ring), OPEN_PALM (all four, 1 s toggles lock), FIST (rest).
   Pinches are checked before poses. Debouncer: 3 identical frames.
+  Extra poses PINKY (pinky only) and ROCK (index + pinky) do nothing by default.
+- Custom gestures (`--gestures FILE`, `--bind G=ACTION`, `--list-gestures`): RIGHT_PINCH,
+  SCROLL, VOLUME, FIST, PINKY, ROCK can be bound to scroll / volume / left_click /
+  right_click / double_click / none / `hotkey:KEY+KEY` (allow-listed keys, ≤ 4).
+  MOVE, LEFT_PINCH and OPEN_PALM are never remappable. One-shot actions fire once
+  per hold, 0.6 s cooldown, hotkeys ≤ 2/s, double click counts as 2 clicks.
 - States: Locked (start) → Active → Pinching → Dragging. Quick pinch = click on release;
   hold ≥ 0.45 s = drag. Hand lost (after a 0.15 s grace) releases, never clicks.
   Locked: nothing reaches the actuator.
