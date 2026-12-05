@@ -10,6 +10,7 @@ from typing import Sequence
 
 from naniksa import __version__
 from naniksa.config import Config
+from naniksa.gestures import Gesture, GestureRecognizer
 from naniksa.hand_tracker import (
     CameraError,
     Hand,
@@ -76,6 +77,7 @@ class OverlayInfo:
     hands: Sequence[Hand]
     selected: Hand | None
     reason: str
+    gesture: Gesture = Gesture.NONE
 
 
 def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
@@ -103,6 +105,7 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
 
     # Top status bar.
     cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
+    cv2.putText(frame, info.gesture.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
     cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
 
     note = {
@@ -139,12 +142,18 @@ def run(config: Config) -> int:
     if config.show_preview:
         import cv2
 
+    recognizer = GestureRecognizer(config)
     fps = 0.0
     last = time.monotonic()
     try:
         while True:
             frame = tracker.read()
             hand, reason = select_hand(frame.hands, "any")
+            if hand is not None:
+                gesture = recognizer.update(hand.landmarks, frame.aspect)
+            else:
+                recognizer.reset()
+                gesture = Gesture.NONE
 
             now = time.monotonic()
             dt = now - last
@@ -154,7 +163,7 @@ def run(config: Config) -> int:
                 fps = inst if fps == 0 else fps + config.fps_smoothing * (inst - fps)
 
             if cv2 is not None:
-                draw_overlay(frame.image, OverlayInfo(fps, frame.hands, hand, reason), config, tracker.connections)
+                draw_overlay(frame.image, OverlayInfo(fps, frame.hands, hand, reason, gesture), config, tracker.connections)
                 cv2.imshow(WINDOW, frame.image)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), ord("Q"), 27):
