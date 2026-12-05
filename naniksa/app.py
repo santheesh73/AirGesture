@@ -9,8 +9,15 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from naniksa import __version__
+from naniksa.actions import (
+    ActuatorUnavailable,
+    DryRunActuator,
+    EmergencyStop,
+    PyAutoGUIActuator,
+)
 from naniksa.config import Config
-from naniksa.gestures import Gesture, GestureRecognizer
+from naniksa.controller import Controller
+from naniksa.gestures import ANCHOR, Gesture, GestureRecognizer
 from naniksa.hand_tracker import (
     CameraError,
     Hand,
@@ -133,6 +140,13 @@ def run(config: Config) -> int:
         return EXIT_CONFIG
 
     try:
+        actuator = DryRunActuator(echo=True) if config.dry_run else PyAutoGUIActuator()
+    except ActuatorUnavailable as exc:
+        _err(f"{exc}. Use a desktop session (X11 on Linux) or --dry-run.")
+        return EXIT_CONFIG
+    controller = Controller(config, actuator)
+
+    try:
         tracker = HandTracker(config, model_path)
     except CameraError as exc:
         _err(f"camera error: {exc}")
@@ -151,8 +165,11 @@ def run(config: Config) -> int:
             hand, reason = select_hand(frame.hands, "any")
             if hand is not None:
                 gesture = recognizer.update(hand.landmarks, frame.aspect)
+                controller.update(gesture, hand.landmarks[ANCHOR])
             else:
-                recognizer.reset()
+                controller.update(None, None)
+                if controller.hand_lost:
+                    recognizer.reset()
                 gesture = Gesture.NONE
 
             now = time.monotonic()
@@ -173,6 +190,8 @@ def run(config: Config) -> int:
     except CameraError as exc:
         _err(f"camera error: {exc}")
         return EXIT_CAMERA
+    except EmergencyStop as exc:
+        _err(f"emergency stop: {exc}")
     except KeyboardInterrupt:
         pass
     finally:
