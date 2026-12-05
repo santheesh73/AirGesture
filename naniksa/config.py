@@ -1,6 +1,7 @@
 """All tunable numbers for Naniksa live here, and nowhere else."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -72,9 +73,112 @@ class Config:
     # --- Security -------------------------------------------------------
     #: S1: start locked; an open palm held for palm_hold_s unlocks.
     start_paused: bool = True
+    #: S2: lock after this many seconds without a hand. 0 disables.
+    auto_lock_seconds: float = 30.0
+    #: S3: which hand may control the computer: "any", "left" or "right".
+    allowed_hand: str = "any"
+    #: S4: click rate limit (left + right combined) over a sliding window.
+    max_clicks_per_second: float = 4.0
+    click_window_s: float = 1.0
+    max_scroll_notches_per_frame: int = 10
+    max_volume_steps_per_frame: int = 3
+    #: S7: expected SHA-256 of the model (hex). None = pin on first download.
+    model_sha256: str | None = None
+    #: S9: never touch the network.
+    offline: bool = False
+    #: S12: optional JSON-lines audit log path.
+    audit_log_path: Path | None = None
 
     # --- App ------------------------------------------------------------
     show_preview: bool = True
     dry_run: bool = False
     #: Smoothing factor for the FPS read-out (exponential moving average).
     fps_smoothing: float = 0.1
+
+    # ------------------------------------------------------------ validation
+    def validate(self) -> list[str]:
+        """Range-check every field. Returns all problems at once (empty = valid)."""
+        errors: list[str] = []
+
+        def check(ok: bool, msg: str) -> None:
+            if not ok:
+                errors.append(msg)
+
+        def is_int(v: object) -> bool:
+            return isinstance(v, int) and not isinstance(v, bool)
+
+        def is_num(v: object) -> bool:
+            return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+        def in_range(name: str, lo: float, hi: float, *, lo_open: bool = False, hi_open: bool = False) -> None:
+            v = getattr(self, name)
+            if not is_num(v) or v != v:  # also rejects NaN
+                errors.append(f"{name} must be a number (got {v!r})")
+                return
+            lo_ok = v > lo if lo_open else v >= lo
+            hi_ok = v < hi if hi_open else v <= hi
+            if not (lo_ok and hi_ok):
+                lb = "(" if lo_open else "["
+                rb = ")" if hi_open else "]"
+                errors.append(f"{name} must be in {lb}{lo}, {hi}{rb} (got {v!r})")
+
+        def int_range(name: str, lo: int, hi: int) -> None:
+            v = getattr(self, name)
+            if not is_int(v) or not lo <= v <= hi:
+                errors.append(f"{name} must be an integer in [{lo}, {hi}] (got {v!r})")
+
+        int_range("camera_index", 0, 63)
+        int_range("frame_width", 160, 3840)
+        int_range("frame_height", 120, 2160)
+        int_range("max_failed_reads", 1, 1000)
+        int_range("num_hands", 2, 4)
+        for name in ("min_detection_confidence", "min_presence_confidence", "min_tracking_confidence"):
+            in_range(name, 0.0, 1.0, lo_open=True)
+
+        check(isinstance(self.model_url, str) and self.model_url.startswith("https://"),
+              f"model_url must start with https:// (got {self.model_url!r})")
+        in_range("download_timeout_s", 0.0, 300.0, lo_open=True)
+        int_range("max_model_bytes", 1, 500 * 1024 * 1024)
+        check(self.model_sha256 is None or (
+            isinstance(self.model_sha256, str) and re.fullmatch(r"[0-9a-fA-F]{64}", self.model_sha256) is not None),
+            "model_sha256 must be exactly 64 hex characters")
+
+        in_range("pinch_on", 0.0, 1.5, lo_open=True, hi_open=True)
+        in_range("pinch_off", 0.0, 1.5, lo_open=True, hi_open=True)
+        if is_num(self.pinch_on) and is_num(self.pinch_off):
+            check(self.pinch_on < self.pinch_off, "pinch_on must be smaller than pinch_off")
+        in_range("pinch_reach", 0.0, 3.0, lo_open=True)
+        int_range("stable_frames", 1, 30)
+
+        in_range("drag_hold_s", 0.05, 5.0)
+        in_range("right_click_cooldown_s", 0.0, 10.0)
+        in_range("palm_hold_s", 0.2, 10.0)
+        in_range("hand_lost_grace_s", 0.0, 2.0)
+        in_range("scroll_step", 0.0, 1.0, lo_open=True)
+        in_range("volume_step", 0.0, 1.0, lo_open=True)
+
+        for name in ("box_x_min", "box_x_max", "box_y_min", "box_y_max"):
+            in_range(name, 0.0, 1.0)
+        if all(is_num(getattr(self, n)) for n in ("box_x_min", "box_x_max", "box_y_min", "box_y_max")):
+            check(self.box_x_min < self.box_x_max, "box_x_min must be smaller than box_x_max")
+            check(self.box_y_min < self.box_y_max, "box_y_min must be smaller than box_y_max")
+        int_range("edge_margin_px", 1, 100)
+
+        in_range("min_cutoff", 0.0, 100.0, lo_open=True)
+        in_range("beta", 0.0, 10.0)
+        in_range("d_cutoff", 0.0, 100.0, lo_open=True)
+
+        check(isinstance(self.start_paused, bool), "start_paused must be true or false")
+        in_range("auto_lock_seconds", 0.0, 86400.0)
+        check(self.allowed_hand in ("any", "left", "right"),
+              f"allowed_hand must be any, left or right (got {self.allowed_hand!r})")
+        in_range("max_clicks_per_second", 0.0, 20.0, lo_open=True)
+        in_range("click_window_s", 0.0, 60.0, lo_open=True)
+        if is_num(self.max_clicks_per_second) and is_num(self.click_window_s):
+            check(self.max_clicks_per_second * self.click_window_s >= 1,
+                  "max_clicks_per_second * click_window_s must allow at least one click")
+        int_range("max_scroll_notches_per_frame", 1, 100)
+        int_range("max_volume_steps_per_frame", 1, 20)
+        check(isinstance(self.offline, bool), "offline must be true or false")
+        in_range("fps_smoothing", 0.0, 1.0, lo_open=True)
+        return errors

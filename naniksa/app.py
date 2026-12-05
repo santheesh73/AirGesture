@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import os
 import sys
 import time
 from dataclasses import dataclass
-from typing import Sequence
+from pathlib import Path
+from typing import Callable, Sequence
 
 from naniksa import __version__
 from naniksa.actions import (
+    Actuator,
     ActuatorUnavailable,
     DryRunActuator,
     EmergencyStop,
@@ -26,6 +29,7 @@ from naniksa.hand_tracker import (
     ensure_model,
     select_hand,
 )
+from naniksa.security import AuditLogActuator, disable_network
 
 EXIT_OK = 0
 EXIT_CAMERA = 1
@@ -56,8 +60,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--camera", type=int, metavar="N", help="camera index (default 0)")
     p.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
     p.add_argument("--no-preview", action="store_true", help="hide the preview window (for screen sharing)")
-    p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier")
-    p.add_argument("--beta", type=float, help="One Euro beta: higher = less lag on fast moves")
+    p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
+    p.add_argument("--beta", type=float, help="One Euro beta: higher = less lag on fast moves (default 0.01)")
+
+    sec = p.add_argument_group("security")
+    sec.add_argument("--start-active", action="store_true",
+                     help="start unlocked (default: start locked; open palm 1 s unlocks)")
+    sec.add_argument("--hand", choices=("any", "left", "right"),
+                     help="only this hand may control the computer (default any)")
+    sec.add_argument("--auto-lock", type=float, metavar="SECONDS",
+                     help="lock after this long without a hand; 0 disables (default 30)")
+    sec.add_argument("--offline", action="store_true",
+                     help="never use the network; fail if the model is not downloaded yet")
+    sec.add_argument("--model-sha256", metavar="HEX",
+                     help="expected SHA-256 of the model file; refuse to start on mismatch")
+    sec.add_argument("--audit-log", type=Path, metavar="PATH",
+                     help="append a minimal JSON-lines log of clicks, scrolls and locks (never moves or images)")
     return p
 
 
@@ -74,6 +92,18 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["min_cutoff"] = args.min_cutoff
     if args.beta is not None:
         changes["beta"] = args.beta
+    if args.start_active:
+        changes["start_paused"] = False
+    if args.hand is not None:
+        changes["allowed_hand"] = args.hand
+    if args.auto_lock is not None:
+        changes["auto_lock_seconds"] = args.auto_lock
+    if args.offline:
+        changes["offline"] = True
+    if args.model_sha256 is not None:
+        changes["model_sha256"] = args.model_sha256
+    if args.audit_log is not None:
+        changes["audit_log_path"] = args.audit_log
     return dataclasses.replace(cfg, **changes)
 
 
@@ -138,86 +168,149 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
 
 
 # ----------------------------------------------------------------- main loop
-def run(config: Config) -> int:
+class _FPS:
+    def __init__(self, smoothing: float) -> None:
+        self.value = 0.0
+        self._k = smoothing
+        self._last: float | None = None
+
+    def tick(self, now: float) -> float:
+        if self._last is not None and now > self._last:
+            inst = 1.0 / (now - self._last)
+            self.value = inst if self.value == 0 else self.value + self._k * (inst - self.value)
+        self._last = now
+        return self.value
+
+
+def _warn_wayland(config: Config) -> None:
+    if sys.platform.startswith("linux") and not config.dry_run:
+        if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland":
+            _err("warning: Wayland session detected. Mouse control only works under X11; "
+                 "log in with an X11 / Xorg session if the cursor does not move.")
+
+
+def run(
+    config: Config,
+    *,
+    tracker_factory: Callable[[Config, Path], object] = HandTracker,
+    actuator: Actuator | None = None,
+    model_resolver: Callable[[Config], Path] = ensure_model,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """Run Naniksa until the user quits. Returns the process exit code."""
+    if config.offline:
+        disable_network()  # S9: from here on no socket can connect
+
     try:
-        model_path = ensure_model(config)
+        model_path = model_resolver(config)
     except ModelError as exc:
         _err(f"model error: {exc}")
         return EXIT_CONFIG
-    except OSError as exc:
-        _err(f"could not download the hand model: {exc}")
-        return EXIT_CONFIG
+
+    if actuator is None:
+        _warn_wayland(config)
+        try:
+            actuator = DryRunActuator(echo=True) if config.dry_run else PyAutoGUIActuator()
+        except ActuatorUnavailable as exc:
+            _err(f"{exc}. Use a desktop session (X11 on Linux) or --dry-run.")
+            return EXIT_CONFIG
+
+    audit: AuditLogActuator | None = None
+    if config.audit_log_path is not None:
+        try:
+            audit = AuditLogActuator(actuator, config.audit_log_path)
+        except OSError as exc:
+            _err(f"cannot open audit log {config.audit_log_path}: {exc}")
+            return EXIT_CONFIG
+        actuator = audit
+
+    controller = Controller(config, actuator, clock=clock,
+                            event_sink=audit.log_event if audit else None)
 
     try:
-        actuator = DryRunActuator(echo=True) if config.dry_run else PyAutoGUIActuator()
-    except ActuatorUnavailable as exc:
-        _err(f"{exc}. Use a desktop session (X11 on Linux) or --dry-run.")
-        return EXIT_CONFIG
-    controller = Controller(config, actuator)
-
-    try:
-        tracker = HandTracker(config, model_path)
+        tracker = tracker_factory(config, model_path)
     except CameraError as exc:
         _err(f"camera error: {exc}")
+        if audit:
+            audit.close()
         return EXIT_CAMERA
 
-    cv2 = None
-    if config.show_preview:
-        import cv2
+    if audit:
+        audit.log_event("session_start", version=__version__, dry_run=config.dry_run,
+                        hand=config.allowed_hand)
+    if controller.locked:
+        _err(f"started LOCKED: hold an open palm for {config.palm_hold_s:g} s to unlock.")
+    if not config.show_preview:
+        _err("running without preview: press Ctrl+C to stop.")
 
-    recognizer = GestureRecognizer(config)
-    fps = 0.0
-    last = time.monotonic()
+    code = EXIT_OK
     try:
-        while True:
-            frame = tracker.read()
-            hand, reason = select_hand(frame.hands, "any")
-            if hand is not None:
-                gesture = recognizer.update(hand.landmarks, frame.aspect)
-                controller.update(gesture, hand.landmarks[ANCHOR])
-            else:
-                controller.update(None, None)
-                if controller.hand_lost:
-                    recognizer.reset()
-                gesture = Gesture.NONE
-
-            now = time.monotonic()
-            dt = now - last
-            last = now
-            if dt > 0:
-                inst = 1.0 / dt
-                fps = inst if fps == 0 else fps + config.fps_smoothing * (inst - fps)
-
-            if cv2 is not None:
-                draw_overlay(frame.image, OverlayInfo(
-                        fps, frame.hands, hand, reason, gesture,
-                        controller.state, controller.palm_progress,
-                    ), config, tracker.connections)
-                cv2.imshow(WINDOW, frame.image)
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), ord("Q"), 27):
-                    break
-                if key in (ord("p"), ord("P")):
-                    controller.lock("key")
-                if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
-                    break
+        _loop(config, tracker, controller)
     except CameraError as exc:
         _err(f"camera error: {exc}")
-        return EXIT_CAMERA
+        code = EXIT_CAMERA
     except EmergencyStop as exc:
         _err(f"emergency stop: {exc}")
     except KeyboardInterrupt:
         pass
     finally:
-        # S5: never leave a mouse button held, whatever happened above.
-        controller.shutdown()
-        tracker.close()
-        if cv2 is not None:
-            cv2.destroyAllWindows()
-    return EXIT_OK
+        # S5/S10: whatever happened above, release the button and the camera.
+        try:
+            controller.shutdown()
+        finally:
+            tracker.close()  # type: ignore[attr-defined]
+            if config.show_preview:
+                import cv2
+
+                cv2.destroyAllWindows()
+            if audit:
+                audit.log_event("session_end")
+                audit.close()
+    return code
+
+
+def _loop(config: Config, tracker, controller: Controller) -> None:
+    cv2 = None
+    if config.show_preview:
+        import cv2
+    recognizer = GestureRecognizer(config)
+    fps = _FPS(config.fps_smoothing)
+
+    while True:
+        frame = tracker.read()
+        hand, reason = select_hand(frame.hands, config.allowed_hand)
+        if hand is not None:
+            gesture = recognizer.update(hand.landmarks, frame.aspect)
+            controller.update(gesture, hand.landmarks[ANCHOR])
+        else:
+            # No hand, a disallowed hand or two hands (S3): nothing may act.
+            controller.update(None, None)
+            if controller.hand_lost:
+                recognizer.reset()
+            gesture = Gesture.NONE
+        rate = fps.tick(time.monotonic())
+
+        if cv2 is None:
+            continue
+        info = OverlayInfo(rate, frame.hands, hand, reason, gesture,
+                           controller.state, controller.palm_progress)
+        draw_overlay(frame.image, info, config, tracker.connections)
+        cv2.imshow(WINDOW, frame.image)
+        key = cv2.waitKey(1) & 0xFF
+        if key in (ord("q"), ord("Q"), 27):
+            return
+        if key in (ord("p"), ord("P")):
+            controller.lock("key")
+        if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+            return  # window closed
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config = config_from_args(args)
+    errors = config.validate()
+    if errors:
+        for e in errors:
+            _err(f"config error: {e}")
+        return EXIT_CONFIG
     return run(config)
