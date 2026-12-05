@@ -32,6 +32,9 @@ class Gesture(Enum):
     VOLUME = "VOLUME"
     OPEN_PALM = "OPEN_PALM"
     FIST = "FIST"
+    # Extra poses with no default action, for custom bindings.
+    PINKY = "PINKY"  # only the pinky up
+    ROCK = "ROCK"  # index + pinky up
 
 
 @dataclass(frozen=True)
@@ -111,6 +114,10 @@ def classify(
         return Gesture.SCROLL
     if fingers == (True, True, True, False):
         return Gesture.VOLUME
+    if fingers == (False, False, False, True):
+        return Gesture.PINKY
+    if fingers == (True, False, False, True):
+        return Gesture.ROCK
     return Gesture.NONE
 
 

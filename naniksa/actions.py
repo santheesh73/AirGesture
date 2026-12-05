@@ -31,6 +31,7 @@ class Actuator(Protocol):
     def click(self, button: str) -> None: ...
     def scroll(self, notches: int) -> None: ...
     def volume(self, up: bool) -> None: ...
+    def hotkey(self, keys: tuple[str, ...]) -> None: ...
 
 
 def _warn(msg: str) -> None:
@@ -117,6 +118,10 @@ class PyAutoGUIActuator:
             self._volume_ok = False
             self._warn_volume_once(f"volume keys failed ({exc!r})")
 
+    def hotkey(self, keys: tuple[str, ...]) -> None:
+        # Keys were checked against bindings.ALLOWED_KEYS when the config loaded.
+        self._call(self._pg.hotkey, *keys)
+
     def _warn_volume_once(self, why: str) -> None:
         if not self._volume_warned:
             self._volume_warned = True
@@ -159,6 +164,9 @@ class DryRunActuator:
 
     def volume(self, up: bool) -> None:
         self._record("volume", "up" if up else "down")
+
+    def hotkey(self, keys: tuple[str, ...]) -> None:
+        self._record("hotkey", "+".join(keys))
 
     # Test helpers -------------------------------------------------------
     def named(self, *names: str) -> list[tuple]:
