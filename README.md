@@ -32,7 +32,7 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 |---|---|
 | 🖐️ **Natural gestures** | Point to move, pinch to click, hold the pinch to drag. Two fingers scroll, three change the volume. |
 | 🪟 **Works alongside your apps** | A small always-on-top camera preview sits in a screen corner while you work in any application. |
-| 🎛️ **Customisable** | Map poses to clicks, scrolling, volume or keyboard shortcuts such as `alt+tab`. |
+| 🎛️ **Customisable** | A settings window, one click away in the preview, maps poses to clicks, scrolling, volume or shortcuts such as `alt+tab`. Changes apply instantly. |
 | 🔒 **Safe by default** | Starts locked, locks itself when you leave, ignores a second hand, rate-limits clicks and checks the hand model's integrity. |
 | 🕵️ **Private** | No server, no account, no telemetry. Camera frames are never saved or sent anywhere. |
 | ⚡ **Fast** | 25+ FPS and under 100 ms from movement to cursor on an ordinary laptop CPU. |
@@ -59,8 +59,12 @@ Right-click the downloaded file → **Extract All** → **Extract**.
 Open the extracted folder and **double-click `install.bat`**.
 Wait until it says **Done!** (a few minutes the first time).
 
-**That's it.** 🎉 Double-click **Spark - Hand Gesture Control** on your
-desktop whenever you want to use it.
+**That's it.** 🎉 You now have two shortcuts on your desktop:
+
+| Shortcut | What it does |
+|---|---|
+| **Spark - Hand Gesture Control** | Starts Spark |
+| **Spark Settings** | Opens the gesture settings window |
 
 > 💡 If Windows shows *"Windows protected your PC"*, click **More info** →
 > **Run anyway**. The installer only sets up Spark inside its own folder.
@@ -103,6 +107,7 @@ Python 3.10 – 3.13 · any webcam.
    camera for **1 second** until it turns 🟢 **ACTIVE**.
 3. **Point** with your **index finger ☝️** to move the cursor, and **pinch 🤏**
    to click. All gestures are [below](#%EF%B8%8F-gestures).
+4. **Customise** anytime: click **Settings** in the preview's bar.
 
 The first start downloads the hand model (about 7.5 MB), so you need internet
 once.
@@ -160,15 +165,11 @@ Press `P` in the preview to lock immediately.
 By default the camera preview is a small window that **stays on top of other
 applications**, so you can work anywhere while seeing your hand.
 
-```
-┌─ Spark ──────────────────────────┐
-│ ACTIVE  MOVE    30 FPS [Settings] │  ← state, gesture, settings button
-├──────────────────────────────────┤
-│      ┌──────────────────┐        │
-│      │   grey box  ☝️   │        │  ← the box maps onto your screen
-│      └──────────────────┘        │
-└──────────────────────────────────┘
-```
+<p align="center"><img src="docs/mini-preview.png" alt="Spark mini preview with the Settings button" width="400"></p>
+
+The bar shows the **state**, the **gesture** you are making (and its custom
+action), the frame rate and the **Settings** button. The grey box maps onto
+your whole screen.
 
 | State colour | Meaning |
 |---|---|
@@ -176,12 +177,18 @@ applications**, so you can work anywhere while seeing your hand.
 | 🟢 **ACTIVE / PINCHING** | Spark is controlling the mouse |
 | 🟠 **DRAGGING** | The mouse button is held down |
 
+**Keys** (click the preview first so it receives them):
+
+| Key | Action |
+|---|---|
+| `S` | Open the settings window (same as the **Settings** button) |
+| `C` | Jump to the next corner: bottom-right → bottom-left → top-left → top-right |
+| `P` | Lock immediately |
+| `Q` / `Esc` | Quit Spark |
+
 **Moving it:**
 
-- **Drag** it by its title bar, anywhere.
-- Click **Settings** in its bar (or press **`S`**) to [customise gestures](#-custom-gestures).
-- Press **`C`** while it is selected to jump to the next corner
-  (bottom-right → bottom-left → top-left → top-right).
+- **Drag** it by its title bar, anywhere, or press `C`.
 - Choose the starting corner with `--corner top-left` (or `top-right`,
   `bottom-left`, `bottom-right`).
 - Prefer a normal-size window? Use `--full-preview`.
@@ -218,10 +225,17 @@ the same, so no binding can weaken the safety features.
 
 1. Pick an action for each gesture from its drop-down.
 2. For **Keyboard shortcut**, type the keys in the box next to it, e.g. `alt+tab`.
-3. Click **Save**. A running Spark switches to the new gestures within a second.
+3. Click **Save**. A running Spark switches to the new gestures **within a
+   second**: no restart needed.
 
 Your choices are saved to `gestures.json` in the Spark folder and loaded
 every time Spark starts. **Reset to defaults** puts everything back.
+Only one settings window opens at a time, and Spark keeps tracking your
+hand while it is open.
+
+> ℹ️ If you start Spark with `--gestures FILE`, the Settings button edits
+> that file instead of `gestures.json`. If a saved file has a mistake, Spark
+> keeps your previous gestures and prints why.
 
 ### Advanced: write the file yourself
 
@@ -316,6 +330,26 @@ integrity error. Every message starts with `[spark]`; errors go to stderr.
 ---
 
 ## 🩺 Troubleshooting
+
+<details>
+<summary><b>The Settings button or shortcut doesn't open anything</b></summary>
+
+- Update Spark (see [Updating](#updating)), then run `install.bat` again to
+  create the **Spark Settings** shortcut.
+- To see the error, run `.venv\Scripts\python.exe -m spark --settings` in the
+  Spark folder. If it mentions **tkinter**, reinstall Python from python.org
+  and keep **"tcl/tk and IDLE"** ticked.
+
+</details>
+
+<details>
+<summary><b>My saved gestures don't take effect</b></summary>
+
+Check the end of your Spark shortcut's **Target** (right-click → Properties).
+If it contains `--gestures some-file.json` or `--bind ...`, remove it: those
+override the settings window.
+
+</details>
 
 <details>
 <summary><b>The cursor shakes or lags</b></summary>
