@@ -9,6 +9,9 @@ from typing import Mapping
 from spark.bindings import DEFAULT_BINDINGS, binding_errors
 
 #: Default location for the downloaded model (next to the package, git-ignored).
+#: Corners the mini preview can sit in, in the order the C key cycles them.
+CORNERS = ("bottom-right", "bottom-left", "top-left", "top-right")
+
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 
 MODEL_URL = (
@@ -25,6 +28,16 @@ class Config:
     frame_height: int = 480
     #: Consecutive failed reads before we give up on the camera.
     max_failed_reads: int = 30
+    #: Some webcams pad the picture with black bars. Crop them away so the
+    #: active box (and so the whole screen) covers the real camera picture.
+    crop_black_borders: bool = True
+    #: Frames watched at start-up to find the bars (the brightest value seen
+    #: per pixel is used, so a dark first frame does not fool it).
+    border_probe_frames: int = 15
+    #: A row/column whose average brightness (0-255) stays below this is a bar.
+    border_threshold: float = 12.0
+    #: Never crop to less than this fraction of the width or height.
+    border_min_fraction: float = 0.4
 
     # --- Hand tracker ---------------------------------------------------
     #: Track two hands so we can *detect* a second hand and refuse input (S3).
@@ -64,8 +77,16 @@ class Config:
     # --- Cursor mapping -------------------------------------------------
     box_x_min: float = 0.15
     box_x_max: float = 0.85
-    box_y_min: float = 0.10
-    box_y_max: float = 0.65
+    # Low in the picture: the pointer is the index knuckle, and the fingers
+    # above it must stay in view when you reach for the top of the screen.
+    box_y_min: float = 0.25
+    box_y_max: float = 0.80
+    #: Reshape the box to the screen's proportions (same centre and width), so
+    #: moving your hand 1 cm sideways or up moves the cursor equally far.
+    box_match_screen: bool = True
+    #: What the cursor follows: "tip" (index fingertip) or "knuckle" (index
+    #: knuckle, steadier when pinching to click).
+    pointer: str = "tip"
     #: Keep our own moves this many pixels inside the screen edges so we never
     #: trip the PyAutoGUI corner fail-safe ourselves.
     edge_margin_px: int = 1
@@ -102,6 +123,17 @@ class Config:
 
     # --- App ------------------------------------------------------------
     show_preview: bool = True
+    #: "mini": a small always-on-top window in a screen corner, so you can work
+    #: in other applications while seeing the camera. "full": a normal window.
+    preview_mode: str = "mini"
+    #: Width of the mini preview; the height follows the camera's aspect ratio.
+    mini_width_px: int = 400
+    #: Screen corner of the mini preview; press C in the preview to cycle.
+    mini_corner: str = "bottom-right"
+    #: Gap between the mini preview and the right screen edge.
+    mini_margin_px: int = 24
+    #: Gap above the bottom screen edge, leaving room for the Windows taskbar.
+    mini_bottom_px: int = 72
     dry_run: bool = False
     #: Smoothing factor for the FPS read-out (exponential moving average).
     fps_smoothing: float = 0.1
@@ -142,6 +174,10 @@ class Config:
         int_range("frame_width", 160, 3840)
         int_range("frame_height", 120, 2160)
         int_range("max_failed_reads", 1, 1000)
+        check(isinstance(self.crop_black_borders, bool), "crop_black_borders must be true or false")
+        int_range("border_probe_frames", 1, 300)
+        in_range("border_threshold", 0.0, 255.0)
+        in_range("border_min_fraction", 0.0, 1.0, lo_open=True)
         int_range("num_hands", 2, 4)
         for name in ("min_detection_confidence", "min_presence_confidence", "min_tracking_confidence"):
             in_range(name, 0.0, 1.0, lo_open=True)
@@ -173,6 +209,9 @@ class Config:
         if all(is_num(getattr(self, n)) for n in ("box_x_min", "box_x_max", "box_y_min", "box_y_max")):
             check(self.box_x_min < self.box_x_max, "box_x_min must be smaller than box_x_max")
             check(self.box_y_min < self.box_y_max, "box_y_min must be smaller than box_y_max")
+        check(self.pointer in ("tip", "knuckle"),
+              f"pointer must be tip or knuckle (got {self.pointer!r})")
+        check(isinstance(self.box_match_screen, bool), "box_match_screen must be true or false")
         int_range("edge_margin_px", 1, 100)
 
         in_range("min_cutoff", 0.0, 100.0, lo_open=True)
@@ -197,4 +236,11 @@ class Config:
         errors.extend(f"binding: {e}" for e in binding_errors(self.bindings))
         check(isinstance(self.offline, bool), "offline must be true or false")
         in_range("fps_smoothing", 0.0, 1.0, lo_open=True)
+        check(self.preview_mode in ("mini", "full"),
+              f"preview_mode must be mini or full (got {self.preview_mode!r})")
+        int_range("mini_width_px", 160, 1920)
+        check(self.mini_corner in CORNERS,
+              f"mini_corner must be one of {', '.join(CORNERS)} (got {self.mini_corner!r})")
+        int_range("mini_margin_px", 0, 500)
+        int_range("mini_bottom_px", 0, 500)
         return errors

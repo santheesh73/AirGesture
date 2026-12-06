@@ -22,6 +22,10 @@ NUM_LANDMARKS = 21
 
 ANCHOR = INDEX_MCP
 
+#: Landmarks the cursor can follow (Config.pointer). The knuckle barely moves
+#: during a pinch; the fingertip feels more natural but moves as you pinch.
+POINTERS = {"tip": INDEX_TIP, "knuckle": INDEX_MCP}
+
 
 class Gesture(Enum):
     NONE = "NONE"
