@@ -1,34 +1,118 @@
-# Spark
+<div align="center">
 
-Control your computer with **one hand and your built-in webcam**: move the
-cursor, click, drag and drop, right click, scroll and change the volume.
+# ✋ Spark
 
-- **Fully local.** No server, no account, no telemetry. Camera frames are
-  never saved or sent anywhere.
-- **Safe by default.** Starts locked, locks itself when you walk away,
-  refuses input when a second hand appears, rate-limits clicks and verifies
-  the hand model's integrity. See [SECURITY.md](SECURITY.md).
-- **Fast.** Targets 25+ FPS and under 100 ms from movement to cursor on an
-  ordinary laptop CPU.
+### Control your computer with one hand and your webcam.
+
+Move the cursor, click, drag and drop, right click, scroll and change the volume,
+all without touching the mouse. **Fully local. Nothing leaves your machine.**
+
+[![CI](https://github.com/santheesh73/AirGesture/actions/workflows/ci.yml/badge.svg)](https://github.com/santheesh73/AirGesture/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776AB?logo=python&logoColor=white)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20X11-555)
+![Privacy](https://img.shields.io/badge/privacy-100%25%20local-2ea44f)
+[![License](https://img.shields.io/badge/license-BSL--1.0-blue)](LICENSE)
+
+[Install](#-installation) ·
+[Gestures](#-gestures) ·
+[Mini preview](#-the-mini-preview) ·
+[Custom gestures](#-custom-gestures) ·
+[Options](#%EF%B8%8F-command-line-options) ·
+[Troubleshooting](#-troubleshooting) ·
+[Security](SECURITY.md)
+
+</div>
 
 ---
 
-## 1. Requirements
+## ✨ Highlights
 
 | | |
 |---|---|
-| OS | Windows 10/11 (64-bit), macOS 11+ on **Apple Silicon**, Linux with an **X11** session |
-| Python | 64-bit **3.10 – 3.13** |
-| Hardware | Any webcam, ordinary laptop CPU |
+| 🖐️ **Natural gestures** | Point to move, pinch to click, hold the pinch to drag. Two fingers scroll, three change the volume. |
+| 🪟 **Works alongside your apps** | A small always-on-top camera preview sits in a screen corner while you work in any application. |
+| 🎛️ **Customisable** | Map poses to clicks, scrolling, volume or keyboard shortcuts such as `alt+tab`. |
+| 🔒 **Safe by default** | Starts locked, locks itself when you leave, ignores a second hand, rate-limits clicks and checks the hand model's integrity. |
+| 🕵️ **Private** | No server, no account, no telemetry. Camera frames are never saved or sent anywhere. |
+| ⚡ **Fast** | 25+ FPS and under 100 ms from movement to cursor on an ordinary laptop CPU. |
 
-Not supported:
-- **Intel Macs**: MediaPipe publishes no Intel-Mac wheel in the supported range.
-- **Linux Wayland sessions**: PyAutoGUI cannot move the cursor globally there.
-  Choose an "Xorg"/"X11" session on the login screen.
+---
 
-## 2. Install
+## 📦 Installation
 
-Download the code, then create a virtual environment inside the project folder.
+### Requirements
+
+| | |
+|---|---|
+| **OS** | Windows 10/11 (64-bit) · macOS 11+ on Apple Silicon · Linux with an **X11** session |
+| **Python** | 64-bit **3.10, 3.11, 3.12 or 3.13** (not 3.14) |
+| **Hardware** | Any webcam and an ordinary laptop CPU |
+
+Intel Macs and Linux Wayland sessions are not supported: MediaPipe ships no
+Intel-Mac build, and PyAutoGUI cannot move the cursor on Wayland. On Linux,
+choose an "Xorg" or "X11" session on the login screen.
+
+<details open>
+<summary><b>🪟 Windows</b></summary>
+
+<br>
+
+**1. Install the tools (once).**
+
+- **Python** from [python.org](https://www.python.org/downloads/windows/).
+  In the installer, tick **"Add python.exe to PATH"**.
+- **Git** from [git-scm.com](https://git-scm.com/download/win), with the default options.
+
+**2. Open PowerShell.** Press **Start**, type `PowerShell` and open it
+normally, **not** "Run as administrator". It starts in your home folder,
+which is where Spark will live.
+
+**3. Download Spark.**
+
+```powershell
+git clone https://github.com/santheesh73/AirGesture.git
+```
+
+```powershell
+cd AirGesture
+```
+
+**4. Create a private Python environment and install the requirements.**
+
+```powershell
+py -3.12 -m venv .venv
+```
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+If you have a different supported Python version, use it instead of `3.12`.
+If PowerShell says *running scripts is disabled*, run
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
+
+**5. Create the desktop shortcut.**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1
+```
+
+You now have **Spark - Hand Gesture Control** on your desktop.
+**From now on, just double-click it**: no PowerShell needed.
+
+> 💡 To start Spark whenever Windows starts, press `Win + R`, type
+> `shell:startup`, and copy the shortcut into the folder that opens.
+
+</details>
+
+<details>
+<summary><b>🍎 macOS (Apple Silicon)</b></summary>
+
+<br>
 
 ```bash
 git clone https://github.com/santheesh73/AirGesture.git
@@ -38,25 +122,40 @@ git clone https://github.com/santheesh73/AirGesture.git
 cd AirGesture
 ```
 
-### Windows (PowerShell)
-
-```powershell
-py -3.12 -m venv .venv
+```bash
+python3 -m venv .venv
 ```
 
-```powershell
-.venv\Scripts\Activate.ps1
+```bash
+source .venv/bin/activate
 ```
 
-```powershell
+```bash
 python -m pip install -r requirements.txt
 ```
 
-If PowerShell refuses to run the activate script, run
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use `cmd`
-and `.venv\Scripts\activate.bat`.
+Then grant the two permissions in [macOS permissions](#macos-permissions).
 
-### macOS (Apple Silicon)
+</details>
+
+<details>
+<summary><b>🐧 Linux (X11)</b></summary>
+
+<br>
+
+MediaPipe needs EGL/GLES (Debian/Ubuntu package names shown):
+
+```bash
+sudo apt install git python3-venv libegl1 libgles2
+```
+
+```bash
+git clone https://github.com/santheesh73/AirGesture.git
+```
+
+```bash
+cd AirGesture
+```
 
 ```bash
 python3 -m venv .venv
@@ -70,136 +169,170 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Then grant the permissions described in [macOS permissions](#macos-permissions).
+</details>
 
-### Linux (X11)
+> ⚠️ Do **not** install `opencv-python` or `opencv-python-headless`.
+> MediaPipe already brings `opencv-contrib-python`, and the packages clash.
 
-MediaPipe's native library needs EGL/GLES (Debian/Ubuntu package names shown):
+---
 
-```bash
-sudo apt install python3-venv libegl1 libgles2
-```
+## 🚀 Quick start
 
-```bash
-python3 -m venv .venv
-```
+**Windows:** double-click **Spark - Hand Gesture Control** on your desktop.
 
-```bash
-source .venv/bin/activate
-```
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-> Do **not** install `opencv-python` or `opencv-python-headless`. MediaPipe
-> already brings `opencv-contrib-python`, and the packages clash.
-
-## 3. Run
+**Any OS:** in the `AirGesture` folder, with the environment activated:
 
 ```bash
 python -m spark
 ```
 
-On the first run Spark downloads the hand model (about 7.5 MB) into
-`models/` and pins its SHA-256 hash. Every later start verifies the model
-against that hash.
+1. **First run only:** Spark downloads the hand model (about 7.5 MB) and pins
+   its SHA-256 hash. Every later start checks the model against it.
+2. Spark starts **🔴 LOCKED**. Hold an **open palm 🖐️** towards the camera for
+   **1 second** to unlock. A bar fills up while you hold.
+3. Point with your **index finger ☝️** to move the cursor. Keep your hand
+   inside the **grey box**: it maps onto your whole screen.
 
-Spark starts **LOCKED**. Hold an **open palm** towards the camera for
-**1 second** to unlock. The progress bar under the status bar shows the hold.
-
-Try it safely first, without moving the real mouse:
+Want to try it without moving the real mouse first?
 
 ```bash
 python -m spark --dry-run
 ```
 
-### Desktop shortcut (Windows)
-
-After installing, create a **Spark - Hand Gesture Control** shortcut on your
-desktop by running this once in PowerShell from the project folder:
-
-```bash
-powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1
-```
-
-Double-click the shortcut to start Spark. No activation step is needed, and
-the console window starts minimised in the taskbar (open it to see Spark's
-messages). To start Spark with Windows, copy the shortcut into the folder that
-`Win + R` → `shell:startup` opens.
-
-### Mini preview
-
-By default the preview is a small window that stays **on top of other
-applications** in the bottom-right corner, so you can work in any app while
-seeing the camera. To move it:
-
-- **Drag** it by its title bar to any spot.
-- Press **C** while the preview is selected to jump it to the next corner
-  (bottom-right → bottom-left → top-left → top-right).
-- Choose the starting corner with `--corner`, for example `--corner top-left`.
- For a normal-size
-window use `--full-preview`.
-
-Some webcams pad their picture with black bars. Spark detects them during the
-first half second and crops them away, so the grey active box covers the real
-picture and you can reach every edge of the screen. Use `--no-crop` to keep
-the bars.
-
 ### Stopping
 
-- Press `Q` or `Esc` in the preview window, or close the window.
-- Press `Ctrl+C` in the terminal.
-- **Emergency stop:** slam the real mouse into any screen corner. PyAutoGUI's
-  fail-safe stops Spark immediately, and a held button is released.
+| How | |
+|---|---|
+| Close the preview window | Or press `Q` / `Esc` while it is selected |
+| `Ctrl+C` | In the terminal |
+| 🚨 **Emergency stop** | Push the real mouse into any screen corner. Spark stops at once and releases any held button. |
 
-## 4. Gestures
+### Updating
 
-Hold your hand inside the grey **active box** in the preview. The box is
-mapped onto the whole screen, so small hand movements cover the whole display.
+```bash
+git pull
+```
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+---
+
+## 🖐️ Gestures
 
 | Gesture | Pose | Action |
 |---|---|---|
-| **Move** | Only the index finger up | Moves the cursor. The orange circle (index fingertip; `--pointer knuckle` for the knuckle) is the pointer. |
-| **Left click** | Touch thumb tip to index tip, release within 0.45 s | Left click, on release |
-| **Drag** | Touch thumb to index tip and **hold** ≥ 0.45 s | Mouse button down; move your hand to drag; open the pinch to drop |
-| **Right click** | Touch thumb tip to **middle** fingertip | Right click (at most one per 0.6 s) |
-| **Scroll** | Index + middle fingers up | Move your hand up to scroll up, down to scroll down |
-| **Volume** | Index + middle + ring up | Move your hand up for louder, down for quieter |
-| **Lock / unlock** | All four fingers up (open palm), hold 1 s | Toggles the lock |
-| **Rest** | Fist | Does nothing: use it to reposition your hand |
-| *Pinky* | Only the pinky up | Nothing by default: bind it to an action (see below) |
-| *Rock* | Index + pinky up | Nothing by default: bind it to an action (see below) |
+| ☝️ **Move** | Only the index finger up | Moves the cursor. The orange circle on your fingertip is the pointer. |
+| 🤏 **Left click** | Touch thumb to index tip, release within 0.45 s | Left click, on release |
+| 🤏 **Drag** | Touch thumb to index tip and **hold** | Mouse button down; move to drag; open the pinch to drop |
+| 👌 **Right click** | Touch thumb to **middle** fingertip | Right click |
+| ✌️ **Scroll** | Index + middle fingers up | Move your hand up or down to scroll |
+| 🤟 **Volume** | Index + middle + ring up | Move your hand up for louder, down for quieter |
+| 🖐️ **Lock / unlock** | Open palm, hold 1 s | Toggles the lock |
+| ✊ **Rest** | Fist | Nothing: use it to reposition your hand |
+| *Pinky* | Only the pinky up | Nothing by default; [bind it](#-custom-gestures) |
+| 🤘 *Rock* | Index + pinky up | Nothing by default; [bind it](#-custom-gestures) |
 
-While you pinch, the cursor **freezes** so the click lands exactly where you aimed.
+While you pinch, the cursor **freezes**, so the click lands where you aimed.
+Press `P` in the preview to lock immediately.
 
-The preview shows:
-- the state (LOCKED / ACTIVE / PINCHING / DRAGGING)
-- the recognised gesture (and its custom action, if one is bound) and the FPS
-- "More than one hand - ignored" or "Hand not allowed - ignored"
-- the footer "Processed locally - nothing saved"
+---
 
-`P` locks immediately.
+## 🪟 The mini preview
 
-### Custom gestures
+By default the camera preview is a small window that **stays on top of other
+applications**, so you can work anywhere while seeing your hand.
 
-You can change what most poses do, and bind keyboard shortcuts to them.
+```
+┌─ Spark ──────────────────────────┐
+│ ACTIVE   MOVE              30 FPS │  ← state and current gesture
+├──────────────────────────────────┤
+│      ┌──────────────────┐        │
+│      │   grey box  ☝️   │        │  ← the box maps onto your screen
+│      └──────────────────┘        │
+└──────────────────────────────────┘
+```
 
-| Kind | Gestures |
+| State colour | Meaning |
 |---|---|
-| **Remappable** | `RIGHT_PINCH`, `SCROLL`, `VOLUME`, `FIST`, `PINKY`, `ROCK` |
-| **Fixed** | `MOVE` (cursor), `LEFT_PINCH` (click and drag) and `OPEN_PALM` (lock). These stay fixed so no binding can weaken the safety features. |
+| 🔴 **LOCKED** | Nothing reaches your computer |
+| 🟢 **ACTIVE / PINCHING** | Spark is controlling the mouse |
+| 🟠 **DRAGGING** | The mouse button is held down |
 
-Actions you can bind:
+**Moving it:**
+
+- **Drag** it by its title bar, anywhere.
+- Press **`C`** while it is selected to jump to the next corner
+  (bottom-right → bottom-left → top-left → top-right).
+- Choose the starting corner with `--corner top-left` (or `top-right`,
+  `bottom-left`, `bottom-right`).
+- Prefer a normal-size window? Use `--full-preview`.
+
+**The grey box** has your screen's shape, so the cursor moves equally far
+sideways and up/down. Shift it with `--box-shift` (positive = down,
+for example `0.05`). Webcams that pad their picture with black bars are
+handled automatically: Spark crops the bars in the first half second
+(`--no-crop` turns this off).
+
+---
+
+## 🎛️ Custom gestures
+
+Change what six poses do. Moving, the left pinch and the open palm always stay
+the same, so no binding can weaken the safety features.
+
+**Remappable:** `RIGHT_PINCH` · `SCROLL` · `VOLUME` · `FIST` · `PINKY` · `ROCK`
 
 | Action | Effect |
 |---|---|
-| `scroll`, `volume` | Driven by moving your hand up and down, like the built-in poses |
-| `left_click`, `right_click`, `double_click` | One click (or a double click) each time you make the pose |
-| `hotkey:KEY+KEY` | A keyboard shortcut of up to 4 keys, for example `hotkey:ctrl+c`, `hotkey:alt+tab` or `hotkey:ctrl+shift+t` |
+| `left_click` · `right_click` · `double_click` | One click (or a double click) each time you make the pose |
+| `scroll` · `volume` | Driven by moving your hand up and down |
+| `hotkey:KEY+KEY` | A shortcut of up to 4 keys, e.g. `hotkey:ctrl+c`, `hotkey:alt+tab`, `hotkey:win+d` |
 | `none` | Do nothing |
 
-Keys you can use in a shortcut:
+### 1. Write your bindings
+
+Create `my-gestures.json` in the `AirGesture` folder
+(see [`gestures.example.json`](gestures.example.json)):
+
+```json
+{
+  "ROCK": "hotkey:alt+tab",
+  "PINKY": "hotkey:ctrl+c",
+  "FIST": "hotkey:ctrl+v",
+  "RIGHT_PINCH": "right_click"
+}
+```
+
+### 2. Check them
+
+```bash
+python -m spark --gestures my-gestures.json --list-gestures
+```
+
+This prints every binding and the allowed keys without starting the camera.
+Mistakes are all listed at once, and Spark refuses to start until they are fixed.
+
+### 3. Use them
+
+```bash
+python -m spark --gestures my-gestures.json
+```
+
+On Windows, right-click the desktop shortcut → **Properties**, and add the
+option to the end of **Target**: `-m spark --gestures my-gestures.json`.
+
+You can also bind on the command line; `--bind` overrides the file:
+
+```bash
+python -m spark --bind ROCK=hotkey:alt+tab --bind PINKY=double_click
+```
+
+<details>
+<summary><b>Allowed keys</b></summary>
+
+<br>
 
 | Group | Keys |
 |---|---|
@@ -207,144 +340,179 @@ Keys you can use in a shortcut:
 | Function keys | `f1`–`f12` |
 | Modifiers | `ctrl`, `shift`, `alt`, `win`, `command`, `option` |
 | Editing | `tab`, `enter`, `esc`, `space`, `backspace`, `delete`, `insert` |
-| Navigation | arrow keys (`left`, `right`, `up`, `down`), `home`, `end`, `pageup`, `pagedown` |
+| Navigation | `left`, `right`, `up`, `down`, `home`, `end`, `pageup`, `pagedown` |
 | Media | `printscreen`, `playpause`, `nexttrack`, `prevtrack`, `volumemute` |
 
 Typing text and launching programs are deliberately not possible.
 
-Put your bindings in a JSON file (see [`gestures.example.json`](gestures.example.json)):
+</details>
 
-```json
-{ "ROCK": "hotkey:alt+tab", "PINKY": "double_click" }
-```
+**How bindings behave:** a one-shot action fires **once per pose** (change pose
+to fire again), with a 0.6 s cooldown. Shortcuts are capped at 2 per second
+and clicks at 4 per second. Nothing fires while Spark is locked.
+**Bind only shortcuts you'd be happy for anyone in front of your unlocked
+camera to trigger.**
 
-```bash
-python -m spark --gestures my-gestures.json
-```
+---
 
-Or bind gestures on the command line; `--bind` overrides the file:
+## ⚙️ Command-line options
 
-```bash
-python -m spark --bind ROCK=hotkey:ctrl+c --bind PINKY=double_click
-```
+Combine any of these, for example
+`python -m spark --corner top-left --gestures my-gestures.json`.
 
-Check what is active without starting the camera:
-
-```bash
-python -m spark --gestures my-gestures.json --list-gestures
-```
-
-How bindings behave:
-- A one-shot action fires **once per pose**: lower your hand or change pose to fire it again.
-- The same pose has a 0.6 s cooldown between firings.
-- Shortcuts are capped at 2 per second, and clicks (including the two of a
-  double click) at 4 per second.
-- Nothing fires while Spark is locked.
-- With `--audit-log`, every shortcut is logged by its key names.
-- **Bind only shortcuts you'd be happy for anyone in front of your unlocked
-  camera to trigger.**
-
-## 5. Command-line options
-
-| Flag | Meaning |
+| Option | Meaning |
 |---|---|
-| `--camera N` | Camera index (default 0). Try 1 or 2 with an external webcam. |
-| `--dry-run` | Print clicks, scrolls and volume steps instead of performing them |
-| `--no-preview` | No window, e.g. while screen sharing. Stop with `Ctrl+C`. The `P` key needs the window, so lock with an open palm. |
-| `--min-cutoff F` | One Euro smoothing (default 1.2). Lower = steadier but laggier. |
-| `--beta F` | One Euro speed response (default 0.01). Higher = less lag on fast moves. |
+| **Preview** | |
+| `--corner CORNER` | Mini preview corner: `bottom-right` (default), `bottom-left`, `top-left`, `top-right` |
+| `--full-preview` | Normal-size window instead of the mini preview |
+| `--no-preview` | No window (e.g. while screen sharing). Stop with `Ctrl+C`. |
+| **Pointer** | |
+| `--pointer tip\|knuckle` | What the cursor follows. `knuckle` is steadier when pinching to click. |
+| `--box-shift F` | Move the grey box down (positive) or up (negative), e.g. `0.05` |
+| `--no-crop` | Keep the webcam's black borders |
+| `--min-cutoff F` | Smoothing (default 1.2). Lower = steadier but laggier. |
+| `--beta F` | Speed response (default 0.01). Higher = less lag on fast moves. |
+| `--camera N` | Camera index (default 0). Try `1` for an external webcam. |
+| `--dry-run` | Print actions instead of performing them |
 | **Custom gestures** | |
-| `--gestures FILE` | Load gesture bindings from a JSON file |
-| `--bind GESTURE=ACTION` | Bind one gesture; repeat it for several; overrides `--gestures` |
-| `--list-gestures` | Show the active bindings and the allowed actions and keys, then exit |
+| `--gestures FILE` | Load bindings from a JSON file |
+| `--bind GESTURE=ACTION` | Bind one gesture (repeatable; overrides `--gestures`) |
+| `--list-gestures` | Show bindings and allowed keys, then exit |
 | **Security** | |
-| `--start-active` | Start unlocked (default: start locked) |
+| `--start-active` | Start unlocked (default: locked) |
 | `--hand any\|left\|right` | Only this hand may control the computer |
 | `--auto-lock SECONDS` | Lock after this long without a hand (default 30; `0` disables) |
-| `--offline` | Never touch the network. Fails clearly if the model is not downloaded yet. |
+| `--offline` | Never touch the network; fails clearly if the model is missing |
 | `--model-sha256 HEX` | Refuse to start unless the model has exactly this SHA-256 |
-| `--audit-log PATH` | Append a minimal JSON-lines log of clicks, drags, scrolls, volume and lock events. Cursor moves and images are never logged. The file is created with `0600` permissions. |
+| `--audit-log PATH` | Minimal JSON-lines log of clicks, drags, scrolls, volume and locks. Never cursor moves or images. Created with `0600` permissions. |
 
-Exit codes:
+Exit codes: `0` normal · `1` camera error · `2` configuration, model or
+integrity error. Every message starts with `[spark]`; errors go to stderr.
 
-| Code | Meaning |
-|---|---|
-| `0` | Normal exit |
-| `1` | Camera error |
-| `2` | Configuration, model or integrity error |
+---
 
-Every message starts with `[spark]`, and errors go to stderr.
+## 🩺 Troubleshooting
 
-## 6. Tuning tips
+<details>
+<summary><b>The cursor shakes or lags</b></summary>
 
-- **Cursor shakes when the hand is still:** lower `--min-cutoff` (for example `0.8`).
-- **Cursor lags behind fast moves:** raise `--beta` (for example `0.03`).
-- **Can't reach a screen edge:** keep your hand inside the grey box. The box
-  is deliberately smaller than the camera view, so the edges are easy to reach.
-- **Pinch flickers or clicks by accident:** light your hand evenly from the
-  front, keep the palm facing the camera, and sit about 40–80 cm away.
-- **Double-clicking by pinching twice is too slow:** bind a pose to
-  `double_click`, for example `--bind PINKY=double_click`.
-- **Clicks feel late:** a gesture must be stable for 3 frames (about 0.1 s)
-  before it counts, which filters out flicker.
-- **Low FPS:** close other apps that use the camera, add light (dark scenes
-  lower the camera's frame rate), and use `--no-preview`.
-- Every threshold (pinch distances, hold times, box, rate limits) lives in
-  [`spark/config.py`](spark/config.py) and is range-checked at startup.
+- Shakes when your hand is still: lower `--min-cutoff` (e.g. `0.8`).
+- Lags on fast moves: raise `--beta` (e.g. `0.03`).
 
-## 7. Platform notes
+</details>
+
+<details>
+<summary><b>I can't reach the top or bottom of the screen</b></summary>
+
+Keep your whole hand in the camera view. Move the grey box with `--box-shift`:
+positive moves it down (easier to reach the top), negative moves it up.
+
+</details>
+
+<details>
+<summary><b>Clicks land slightly off target</b></summary>
+
+Your fingertip moves as you pinch. Use `--pointer knuckle`: the knuckle stays
+still during a pinch.
+
+</details>
+
+<details>
+<summary><b>Gestures flicker or click by accident</b></summary>
+
+Light your hand evenly from the front, keep your palm facing the camera, and
+sit about 40–80 cm away. A gesture must be stable for 3 frames (about 0.1 s)
+before it counts.
+
+</details>
+
+<details>
+<summary><b>The camera doesn't open</b></summary>
+
+Close other apps using it (Teams, Zoom, the Camera app). On Windows, check
+Settings → Privacy & security → Camera → "Let desktop apps access your
+camera". With an external webcam, try `--camera 1`.
+
+</details>
+
+<details>
+<summary><b>PowerShell: "The module '.venv' could not be loaded"</b></summary>
+
+You are in the wrong folder (often `C:\WINDOWS\system32`). Run `cd $HOME\AirGesture`
+first, and activate with `.\.venv\Scripts\Activate.ps1` (note the leading `.\`).
+
+</details>
+
+<details>
+<summary><b>Low FPS</b></summary>
+
+Close other apps using the camera and add light: dark scenes lower the
+camera's frame rate. `--no-preview` saves a little more.
+
+</details>
 
 ### macOS permissions
 
-macOS asks for two permissions the first time. Grant them to the app you
-start Spark from, such as Terminal or iTerm, not to Python:
+macOS asks for two permissions the first time. Grant them to the app you start
+Spark from (Terminal, iTerm…), not to Python:
 
 1. **Camera**: System Settings → Privacy & Security → Camera.
-2. **Accessibility**, so the app can move the mouse: System Settings →
-   Privacy & Security → Accessibility.
+2. **Accessibility**, to move the mouse: System Settings → Privacy & Security → Accessibility.
 
-Restart the terminal after granting them. **Revoke both when you stop using
-Spark**: they apply to everything run from that terminal.
-
-### Windows
-
-- Scroll amounts are converted to Windows wheel units (120 per notch) automatically.
-- If the camera does not open, close other apps that use it (Teams, Zoom, the
-  Camera app) and check Settings → Privacy & security → Camera →
-  "Let desktop apps access your camera".
+Restart the terminal afterwards. **Revoke both when you stop using Spark**:
+they apply to everything run from that terminal.
 
 ### Linux
 
-- X11 only (see Requirements). Spark warns when it detects Wayland.
-- Volume uses the XF86 audio keys. If your desktop does not handle them,
-  Spark warns once and carries on without volume control.
+Volume uses the XF86 audio keys. If your desktop doesn't handle them, Spark
+warns once and carries on without volume control. Spark warns when it
+detects Wayland.
 
-## 8. Architecture
+---
+
+## 🔒 Privacy and security
+
+- **Local only.** The single network request is the one-time model download,
+  over HTTPS with a size cap and SHA-256 pinning. `--offline` blocks the
+  network entirely.
+- **No recording.** Camera frames live in memory for one frame and are never
+  written to disk or sent anywhere.
+- **Safe defaults.** Starts locked · locks after 30 s without a hand ·
+  ignores frames with two hands · at most 4 clicks per second · always
+  releases a held button · never moves to an exact screen corner.
+
+Details and the full threat model: [SECURITY.md](SECURITY.md).
+
+---
+
+## 🏗️ Architecture
 
 ```
-            ┌──────────────────────── spark/app.py (main loop, CLI, preview) ───────────────────────┐
- webcam ──► │ hand_tracker.py           gestures.py               controller.py            actions.py │ ──► mouse /
-            │ capture → mirror →        classify (pinch first,    state machine            PyAutoGUI   │     volume
-            │ HandLandmarker (VIDEO) →  hysteresis) → Debouncer → LOCKED/ACTIVE/            or DryRun    │
-            │ select_hand (S3)                                     PINCHING/DRAGGING →                  │
-            │                                                      filters.py (One Euro) ──►            │
-            └──────────────────────────────────────────────────────────────────────────────────────────┘
-              ▲ only module touching           pure logic, no I/O                ▲ only module
-                camera + model                 (fully unit-tested)                 touching the OS
-
- security.py: RateLimiter (used by controller) · AuditLogActuator (wraps any Actuator) · disable_network (--offline)
- config.py:   every tunable number + validate()
+ webcam ─► hand_tracker ─► gestures ─► controller ─► actions ─► mouse / keys / volume
+           capture,        classify,   state machine,  PyAutoGUI
+           crop, mirror,   debounce    One Euro filter  (or dry run)
+           detect, pick 1
+           hand
 ```
 
-Per frame: capture → mirror → detect hands → select exactly one allowed hand
-→ classify → debounce → state machine → smooth → actuator → preview.
+| Module | Role |
+|---|---|
+| `app.py` | Main loop, command line, preview window |
+| `hand_tracker.py` | The only module touching the camera and model |
+| `gestures.py` | Pure: landmarks → gesture, debouncing |
+| `controller.py` | Pure: state machine, cursor mapping |
+| `filters.py` | One Euro smoothing filter |
+| `actions.py` | The only module touching the OS |
+| `security.py` | Rate limits, audit log, network kill-switch |
+| `bindings.py` | Custom gesture bindings and the hotkey allow-list |
+| `config.py` | Every tunable number, range-checked at start-up |
 
-The controller depends only on the `Actuator` protocol (`screen_size`,
-`move_to`, `mouse_down`, `mouse_up`, `click`, `scroll`, `volume`) and on an
-injectable clock. That lets the tests replay whole sessions without a camera
-or a real mouse.
+The controller depends only on an `Actuator` protocol and an injectable clock,
+so the tests replay whole sessions without a camera or a real mouse.
 
-## 9. Development
+---
+
+## 🧑‍💻 Development
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -367,14 +535,17 @@ pip-audit -r requirements.txt
 ```
 
 The tests use synthetic hands (`make_hand()` in `tests/conftest.py`) and a
-`FakeClock`. They never open the camera, touch the network or move the mouse.
+`FakeClock`: they never open the camera, touch the network or move the mouse.
+CI runs all four checks on Windows, macOS and Linux.
 
-### Supply chain: hash-locked install
+<details>
+<summary><b>Hash-locked install (supply chain)</b></summary>
+
+<br>
 
 `requirements.txt` uses bounded version ranges. For a reproducible install
-where pip refuses any file whose hash it doesn't know, compile a lock file
-with [pip-tools](https://pip-tools.readthedocs.io/). Do this on each OS you
-deploy to, because the wheels differ per platform:
+where pip refuses any file whose hash it doesn't know, compile a lock file with
+[pip-tools](https://pip-tools.readthedocs.io/) on each OS you use:
 
 ```bash
 python -m pip install pip-tools
@@ -390,31 +561,33 @@ python -m pip install --require-hashes -r requirements.lock
 
 Run `pip-audit -r requirements.lock` after every lock refresh.
 
-## 10. Verifying on your machine
+</details>
 
-Run these checks once after installing. They match the camera checkpoints of
-the build plan.
+<details>
+<summary><b>Manual verification checklist</b></summary>
 
-1. **Tracking:** `python -m spark --dry-run`. Your hand skeleton appears,
-   and the FPS reads 20 or more.
-2. **Gestures:** in the same run, check that the status bar shows MOVE,
-   LEFT_PINCH, RIGHT_PINCH, SCROLL, VOLUME, OPEN_PALM and FIST for each pose.
-3. **Cursor:** `python -m spark`. Unlock with an open palm, then hover over
-   an icon. The cursor should stay steady.
-4. **Actions:** open a folder (pinch twice quickly), drag a file (pinch and
-   hold), scroll a web page, right-click the desktop, change the volume.
+<br>
+
+1. **Tracking:** `python -m spark --dry-run` shows your hand skeleton at 20+ FPS.
+2. **Gestures:** the status bar shows each gesture as you make it.
+3. **Cursor:** unlock and hover over an icon: the cursor stays steady.
+4. **Actions:** open a folder (pinch twice), drag a file, scroll a page,
+   right-click the desktop, change the volume.
 5. **Security:**
-   - [ ] The app starts LOCKED and nothing moves until you hold an open palm.
-   - [ ] Showing a second hand stops all input ("More than one hand - ignored").
-   - [ ] Walking away for 30 s locks it (the status bar shows LOCKED).
+   - [ ] Starts LOCKED; nothing moves until you hold an open palm.
+   - [ ] A second hand stops all input.
+   - [ ] Walking away for 30 s locks it.
    - [ ] Closing the window mid-drag releases the mouse button.
-   - [ ] Appending a byte to `models/hand_landmarker.task` blocks startup
-     (exit code 2). Restore the file by deleting both `models/` files and
-     starting online again.
-   - [ ] Run with `--offline` after renaming the model file: it fails clearly with exit code 2.
-   - [ ] Ten rapid pinches produce at most 4 clicks per second. Check this
-     with `--dry-run`, or with `--audit-log audit.jsonl`.
+   - [ ] A modified `models/hand_landmarker.task` blocks startup (exit code 2).
+   - [ ] `--offline` without the model fails clearly (exit code 2).
+   - [ ] Ten rapid pinches give at most 4 clicks per second (`--dry-run`).
 
-## License
+</details>
 
-[Boost Software License 1.0](LICENSE)
+---
+
+<div align="center">
+
+Released under the [Boost Software License 1.0](LICENSE).
+
+</div>
