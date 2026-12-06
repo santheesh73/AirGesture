@@ -70,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-crop", action="store_true",
                    help="keep the camera's black borders instead of cropping them away")
     p.add_argument("--pointer", choices=("tip", "knuckle"),
-                   help="what the cursor follows: index fingertip (default) or knuckle (steadier clicks)")
+                   help="what the cursor follows: index knuckle (default, steadier clicks) or fingertip")
     p.add_argument("--box-shift", type=float, metavar="F",
                    help="move the grey box down (positive) or up (negative) by this "
                         "fraction of the picture height, e.g. 0.05")

@@ -144,7 +144,7 @@ Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
 
 | Gesture | Pose | Action |
 |---|---|---|
-| ☝️ **Move** | Only the index finger up | Moves the cursor. The orange circle on your fingertip is the pointer. |
+| ☝️ **Move** | Only the index finger up | Moves the cursor. The orange circle on your index knuckle is the pointer. |
 | 🤏 **Left click** | Touch thumb to index tip, release within 0.45 s | Left click, on release |
 | 🤏 **Drag** | Touch thumb to index tip and **hold** | Mouse button down; move to drag; open the pinch to drop |
 | 👌 **Right click** | Touch thumb to **middle** fingertip | Right click |
@@ -304,7 +304,7 @@ Combine any of these, for example
 | `--full-preview` | Normal-size window instead of the mini preview |
 | `--no-preview` | No window (e.g. while screen sharing). Stop with `Ctrl+C`. |
 | **Pointer** | |
-| `--pointer tip\|knuckle` | What the cursor follows. `knuckle` is steadier when pinching to click. |
+| `--pointer knuckle\|tip` | What the cursor follows: the index knuckle (default, steadier when pinching) or the fingertip |
 | `--box-shift F` | Move the grey box down (positive) or up (negative), e.g. `0.05` |
 | `--no-crop` | Keep the webcam's black borders |
 | `--min-cutoff F` | Smoothing (default 1.2). Lower = steadier but laggier. |
@@ -368,10 +368,11 @@ positive moves it down (easier to reach the top), negative moves it up.
 </details>
 
 <details>
-<summary><b>Clicks land slightly off target</b></summary>
+<summary><b>I want the cursor to follow my fingertip</b></summary>
 
-Your fingertip moves as you pinch. Use `--pointer knuckle`: the knuckle stays
-still during a pinch.
+Add `--pointer tip` to the end of your Spark shortcut's **Target**
+(right-click → Properties). The knuckle is the default because it stays still
+while you pinch, so clicks land exactly where you aimed.
 
 </details>
 

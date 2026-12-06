@@ -111,10 +111,10 @@ def test_box_shift_moves_the_box_and_bad_shifts_are_rejected():
     assert any("box_y_max" in e for e in bad.validate())
 
 
-def test_pointer_defaults_to_the_fingertip_and_can_be_the_knuckle():
+def test_pointer_defaults_to_the_knuckle_and_can_be_the_fingertip():
     from spark.gestures import INDEX_MCP, INDEX_TIP, POINTERS
 
-    assert POINTERS[Config().pointer] == INDEX_TIP
-    c = config_from_args(build_parser().parse_args(["--pointer", "knuckle"]))
-    assert POINTERS[c.pointer] == INDEX_MCP
+    assert POINTERS[Config().pointer] == INDEX_MCP
+    c = config_from_args(build_parser().parse_args(["--pointer", "tip"]))
+    assert POINTERS[c.pointer] == INDEX_TIP
     assert any("pointer" in e for e in Config(pointer="thumb").validate())
