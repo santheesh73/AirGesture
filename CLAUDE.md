@@ -60,7 +60,7 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
 ## Behaviour summary
 
 - Hand size = |wrist(0) − middle knuckle(9)|; all distance thresholds are divided by it.
-- Finger extended = tip further from wrist than its PIP joint. Pointer = index knuckle (5) by default, or tip (8) with `--pointer tip`.
+- Finger extended = tip further from wrist than its PIP joint. Pointer = index tip (8) by default, or knuckle (5) with `--pointer knuckle`.
 - Gestures: MOVE (index), LEFT_PINCH (thumb–index, on 0.28 / off 0.38, reach > 1.1,
   gap ≤ middle gap), RIGHT_PINCH (thumb–middle, closer than index), SCROLL (index+middle),
   VOLUME (index+middle+ring), OPEN_PALM (all four, 1 s toggles lock), FIST (rest).
