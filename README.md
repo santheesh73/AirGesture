@@ -160,7 +160,7 @@ mapped onto the whole screen, so small hand movements cover the whole display.
 
 | Gesture | Pose | Action |
 |---|---|---|
-| **Move** | Only the index finger up | Moves the cursor. The orange circle (index knuckle) is the pointer. |
+| **Move** | Only the index finger up | Moves the cursor. The orange circle (index fingertip; `--pointer knuckle` for the knuckle) is the pointer. |
 | **Left click** | Touch thumb tip to index tip, release within 0.45 s | Left click, on release |
 | **Drag** | Touch thumb to index tip and **hold** ≥ 0.45 s | Mouse button down; move your hand to drag; open the pinch to drop |
 | **Right click** | Touch thumb tip to **middle** fingertip | Right click (at most one per 0.6 s) |
