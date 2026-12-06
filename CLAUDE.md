@@ -76,6 +76,8 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
   Locked: nothing reaches the actuator.
 - Cursor: active box x 0.15–0.85, y 0.25–0.80 → screen, clamped 1 px inside the edges,
   One Euro filter (1.2 / 0.01 / 1.0), `move_to` only when the integer position changes.
+- Pointer hold: still within 0.012 (picture fraction) for 1 s ⇒ cursor held until the pointer
+  moves > 0.03; then it glides from the held spot (0.25 s). `hold_after_s = 0` disables.
 
 ## Security requirements (all mandatory, all tested)
 

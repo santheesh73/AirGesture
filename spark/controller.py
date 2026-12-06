@@ -16,6 +16,7 @@ action bound to it in ``config.bindings`` (see bindings.py).
 from __future__ import annotations
 
 import dataclasses
+import math
 
 import time
 from enum import Enum
@@ -118,6 +119,13 @@ class Controller:
         self._fy = OneEuroFilter(config.min_cutoff, config.beta, config.d_cutoff)
         self._last_pos: tuple[int, int] | None = None
         self._lost_since: float | None = None
+        # Pointer hold (see Config.hold_after_s).
+        self._still_from: Point | None = None
+        self._still_since = 0.0
+        self._held_at: Point | None = None
+        self._held_pos: tuple[float, float] | None = None
+        self._offset = (0.0, 0.0)  # glide from the held spot after letting go
+        self._offset_t = 0.0
         self._palm_since: float | None = None
         self._palm_fired = False
         self._pinch_start = 0.0
@@ -340,7 +348,53 @@ class Controller:
             self.state = State.ACTIVE
 
     # -------------------------------------------------------------- cursor
+    @property
+    def pointer_held(self) -> bool:
+        """True while the cursor is held still (the finger rested for hold_after_s)."""
+        return self._held_at is not None
+
+    def _reset_hold(self) -> None:
+        self._still_from = None
+        self._held_at = None
+        self._held_pos = None
+        self._offset = (0.0, 0.0)
+
+    def _hold(self, anchor: Point, now: float, filtered: tuple[float, float]) -> bool:
+        """Update the pointer hold. Returns True while the cursor must stay put."""
+        cfg = self.config
+        if cfg.hold_after_s <= 0:
+            return False
+        if self._held_at is not None:
+            if math.dist(anchor, self._held_at) <= cfg.hold_release:
+                return True
+            # Let go: start from the held spot and glide to the finger.
+            hx, hy = self._held_pos or filtered
+            self._offset = (hx - filtered[0], hy - filtered[1])
+            self._offset_t = now
+            self._held_at = self._held_pos = None
+            self._still_from, self._still_since = anchor, now
+            return False
+        if self._still_from is None or math.dist(anchor, self._still_from) > cfg.hold_radius:
+            self._still_from, self._still_since = anchor, now
+        elif now - self._still_since >= cfg.hold_after_s:
+            self._held_at = anchor
+            self._held_pos = self._glide(filtered, now)
+            return True
+        return False
+
+    def _glide(self, filtered: tuple[float, float], now: float) -> tuple[float, float]:
+        """The filtered position plus the fading offset left by a released hold."""
+        ox, oy = self._offset
+        if ox or oy:
+            tau = self.config.hold_resume_s
+            k = math.exp(-(now - self._offset_t) / tau) if tau > 0 else 0.0
+            if k < 0.01:
+                self._offset, k = (0.0, 0.0), 0.0
+            ox, oy = ox * k, oy * k
+        return filtered[0] + ox, filtered[1] + oy
+
     def _reset_tracking(self) -> None:
+        self._reset_hold()
         self._fx.reset()
         self._fy.reset()
         self._scroll_ref = None
@@ -355,7 +409,10 @@ class Controller:
         return self._fx(x, now), self._fy(y, now)
 
     def _move(self, anchor: Point, now: float) -> None:
-        fx, fy = self._feed_filter(anchor, now)
+        filtered = self._feed_filter(anchor, now)
+        if self._hold(anchor, now, filtered):
+            return  # held: the filter stays warm, the cursor stays put
+        fx, fy = self._glide(filtered, now)
         w, h = self._screen or self.actuator.screen_size()
         m = self.config.edge_margin_px
         pos = (
