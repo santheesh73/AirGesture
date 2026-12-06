@@ -13,6 +13,8 @@ from spark.bindings import DEFAULT_BINDINGS, binding_errors
 CORNERS = ("bottom-right", "bottom-left", "top-left", "top-right")
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
+#: Gesture bindings saved by the settings window; loaded at start-up if present.
+DEFAULT_GESTURES_FILE = Path(__file__).resolve().parent.parent / "gestures.json"
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"

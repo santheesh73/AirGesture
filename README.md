@@ -207,9 +207,23 @@ the same, so no binding can weaken the safety features.
 | `hotkey:KEY+KEY` | A shortcut of up to 4 keys, e.g. `hotkey:ctrl+c`, `hotkey:alt+tab`, `hotkey:win+d` |
 | `none` | Do nothing |
 
-### 1. Write your bindings
+### The easy way: the settings window
 
-Create `my-gestures.json` in the `AirGesture` folder
+**Windows:** double-click **Spark Settings** on your desktop.
+**Any OS:** run `python -m spark --settings`.
+
+<p align="center"><img src="docs/settings-window.png" alt="Spark gesture settings window" width="640"></p>
+
+1. Pick an action for each gesture from its drop-down.
+2. For **Keyboard shortcut**, type the keys in the box next to it, e.g. `alt+tab`.
+3. Click **Save**, then restart Spark.
+
+Your choices are saved to `gestures.json` in the Spark folder and loaded
+every time Spark starts. **Reset to defaults** puts everything back.
+
+### Advanced: write the file yourself
+
+`gestures.json` is plain JSON, so you can also edit it by hand
 (see [`gestures.example.json`](gestures.example.json)):
 
 ```json
@@ -221,23 +235,14 @@ Create `my-gestures.json` in the `AirGesture` folder
 }
 ```
 
-### 2. Check them
+Check it without starting the camera:
 
 ```bash
-python -m spark --gestures my-gestures.json --list-gestures
+python -m spark --list-gestures
 ```
 
-This prints every binding and the allowed keys without starting the camera.
-Mistakes are all listed at once, and Spark refuses to start until they are fixed.
-
-### 3. Use them
-
-```bash
-python -m spark --gestures my-gestures.json
-```
-
-On Windows, right-click the desktop shortcut → **Properties**, and add the
-option to the end of **Target**: `-m spark --gestures my-gestures.json`.
+Mistakes are all listed at once, and Spark refuses to start until they are
+fixed. To use a different file, pass `--gestures FILE`.
 
 You can also bind on the command line; `--bind` overrides the file:
 
@@ -291,7 +296,8 @@ Combine any of these, for example
 | `--camera N` | Camera index (default 0). Try `1` for an external webcam. |
 | `--dry-run` | Print actions instead of performing them |
 | **Custom gestures** | |
-| `--gestures FILE` | Load bindings from a JSON file |
+| `--settings` | Open the gesture settings window |
+| `--gestures FILE` | Load bindings from a JSON file (default: `gestures.json`, if present) |
 | `--bind GESTURE=ACTION` | Bind one gesture (repeatable; overrides `--gestures`) |
 | `--list-gestures` | Show bindings and allowed keys, then exit |
 | **Security** | |
