@@ -14,6 +14,7 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 [![License](https://img.shields.io/badge/license-BSL--1.0-blue)](LICENSE)
 
 [Install](#-installation) ·
+[Use](#-using-spark) ·
 [Gestures](#-gestures) ·
 [Mini preview](#-the-mini-preview) ·
 [Custom gestures](#-custom-gestures) ·
@@ -40,182 +41,97 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 
 ## 📦 Installation
 
-### Requirements
+### 🪟 Windows: 3 steps, no typing
 
-| | |
-|---|---|
-| **OS** | Windows 10/11 (64-bit) · macOS 11+ on Apple Silicon · Linux with an **X11** session |
-| **Python** | 64-bit **3.10, 3.11, 3.12 or 3.13** (not 3.14) |
-| **Hardware** | Any webcam and an ordinary laptop CPU |
+**1. Install Python** (skip if you already have it)
 
-Intel Macs and Linux Wayland sessions are not supported: MediaPipe ships no
-Intel-Mac build, and PyAutoGUI cannot move the cursor on Wayland. On Linux,
-choose an "Xorg" or "X11" session on the login screen.
+Download **Python 3.12** from [python.org](https://www.python.org/downloads/windows/)
+and run the installer. On the first screen, **tick "Add python.exe to PATH"**,
+then click *Install Now*.
 
-<details open>
-<summary><b>🪟 Windows</b></summary>
+**2. Download Spark**
 
-<br>
+On this page, click the green **`<> Code`** button → **Download ZIP**.
+Right-click the downloaded file → **Extract All** → **Extract**.
 
-**1. Install the tools (once).**
+**3. Run the installer**
 
-- **Python** from [python.org](https://www.python.org/downloads/windows/).
-  In the installer, tick **"Add python.exe to PATH"**.
-- **Git** from [git-scm.com](https://git-scm.com/download/win), with the default options.
+Open the extracted folder and **double-click `install.bat`**.
+Wait until it says **Done!** (a few minutes the first time).
 
-**2. Open PowerShell.** Press **Start**, type `PowerShell` and open it
-normally, **not** "Run as administrator". It starts in your home folder,
-which is where Spark will live.
+**That's it.** 🎉 Double-click **Spark - Hand Gesture Control** on your
+desktop whenever you want to use it.
 
-**3. Download Spark.**
-
-```powershell
-git clone https://github.com/santheesh73/AirGesture.git
-```
-
-```powershell
-cd AirGesture
-```
-
-**4. Create a private Python environment and install the requirements.**
-
-```powershell
-py -3.12 -m venv .venv
-```
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-```powershell
-python -m pip install -r requirements.txt
-```
-
-If you have a different supported Python version, use it instead of `3.12`.
-If PowerShell says *running scripts is disabled*, run
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
-
-**5. Create the desktop shortcut.**
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1
-```
-
-You now have **Spark - Hand Gesture Control** on your desktop.
-**From now on, just double-click it**: no PowerShell needed.
-
-> 💡 To start Spark whenever Windows starts, press `Win + R`, type
-> `shell:startup`, and copy the shortcut into the folder that opens.
-
-</details>
+> 💡 If Windows shows *"Windows protected your PC"*, click **More info** →
+> **Run anyway**. The installer only sets up Spark inside its own folder.
 
 <details>
-<summary><b>🍎 macOS (Apple Silicon)</b></summary>
+<summary><b>🍎 macOS (Apple Silicon) and 🐧 Linux (X11)</b></summary>
 
 <br>
 
-```bash
-git clone https://github.com/santheesh73/AirGesture.git
-```
+1. Install Python 3.12 (macOS: from [python.org](https://www.python.org/downloads/macos/);
+   Linux: your package manager, plus `sudo apt install libegl1 libgles2 python3-venv`).
+2. Download Spark: green **`<> Code`** button → **Download ZIP**, then unzip it.
+3. Open a terminal in the Spark folder and run:
 
 ```bash
-cd AirGesture
+bash install.sh
 ```
+
+Start Spark with:
 
 ```bash
-python3 -m venv .venv
+.venv/bin/python -m spark
 ```
 
-```bash
-source .venv/bin/activate
-```
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Then grant the two permissions in [macOS permissions](#macos-permissions).
+On macOS, also grant the two [permissions](#macos-permissions).
+Linux needs an **X11** session (choose "Xorg" on the login screen), not Wayland.
 
 </details>
 
-<details>
-<summary><b>🐧 Linux (X11)</b></summary>
-
-<br>
-
-MediaPipe needs EGL/GLES (Debian/Ubuntu package names shown):
-
-```bash
-sudo apt install git python3-venv libegl1 libgles2
-```
-
-```bash
-git clone https://github.com/santheesh73/AirGesture.git
-```
-
-```bash
-cd AirGesture
-```
-
-```bash
-python3 -m venv .venv
-```
-
-```bash
-source .venv/bin/activate
-```
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-</details>
-
-> ⚠️ Do **not** install `opencv-python` or `opencv-python-headless`.
-> MediaPipe already brings `opencv-contrib-python`, and the packages clash.
+**Works on:** Windows 10/11 (64-bit) · macOS 11+ on Apple Silicon · Linux X11 ·
+Python 3.10 – 3.13 · any webcam.
 
 ---
 
-## 🚀 Quick start
+## 🚀 Using Spark
 
-**Windows:** double-click **Spark - Hand Gesture Control** on your desktop.
+1. **Start it:** double-click **Spark - Hand Gesture Control** on your desktop.
+   A small camera window appears in the bottom-right corner.
+2. **Unlock it:** Spark starts **🔴 LOCKED**. Hold an **open palm 🖐️** to the
+   camera for **1 second** until it turns 🟢 **ACTIVE**.
+3. **Point** with your **index finger ☝️** to move the cursor, and **pinch 🤏**
+   to click. All gestures are [below](#%EF%B8%8F-gestures).
 
-**Any OS:** in the `AirGesture` folder, with the environment activated:
+The first start downloads the hand model (about 7.5 MB), so you need internet
+once.
+
+### Updating
+
+Download the ZIP again, extract it, and double-click `install.bat` in the new
+folder. It replaces the desktop shortcut automatically.
+
+<details>
+<summary>Using Git instead?</summary>
+
+<br>
 
 ```bash
-python -m spark
+git pull
 ```
 
-1. **First run only:** Spark downloads the hand model (about 7.5 MB) and pins
-   its SHA-256 hash. Every later start checks the model against it.
-2. Spark starts **🔴 LOCKED**. Hold an **open palm 🖐️** towards the camera for
-   **1 second** to unlock. A bar fills up while you hold.
-3. Point with your **index finger ☝️** to move the cursor. Keep your hand
-   inside the **grey box**: it maps onto your whole screen.
+Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
 
-Want to try it without moving the real mouse first?
-
-```bash
-python -m spark --dry-run
-```
+</details>
 
 ### Stopping
 
 | How | |
 |---|---|
 | Close the preview window | Or press `Q` / `Esc` while it is selected |
-| `Ctrl+C` | In the terminal |
+| Close the console | The minimised **Spark** window in the taskbar |
 | 🚨 **Emergency stop** | Push the real mouse into any screen corner. Spark stops at once and releases any held button. |
-
-### Updating
-
-```bash
-git pull
-```
-
-```bash
-python -m pip install -r requirements.txt
-```
 
 ---
 
@@ -432,14 +348,6 @@ before it counts.
 Close other apps using it (Teams, Zoom, the Camera app). On Windows, check
 Settings → Privacy & security → Camera → "Let desktop apps access your
 camera". With an external webcam, try `--camera 1`.
-
-</details>
-
-<details>
-<summary><b>PowerShell: "The module '.venv' could not be loaded"</b></summary>
-
-You are in the wrong folder (often `C:\WINDOWS\system32`). Run `cd $HOME\AirGesture`
-first, and activate with `.\.venv\Scripts\Activate.ps1` (note the leading `.\`).
 
 </details>
 
