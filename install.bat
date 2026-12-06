@@ -43,6 +43,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\create-desktop-shor
 
 echo.
 echo  [spark] Done! Double-click "Spark - Hand Gesture Control" on your desktop.
+echo          Use "Spark Settings" on your desktop to customise gestures.
 echo          Spark starts LOCKED: hold an open palm to the camera for 1 second.
 echo.
 pause
