@@ -106,7 +106,7 @@ class Config:
     #: in other applications while seeing the camera. "full": a normal window.
     preview_mode: str = "mini"
     #: Width of the mini preview; the height follows the camera's aspect ratio.
-    mini_width_px: int = 360
+    mini_width_px: int = 400
     #: Gap between the mini preview and the right screen edge.
     mini_margin_px: int = 24
     #: Gap above the bottom screen edge, leaving room for the Windows taskbar.

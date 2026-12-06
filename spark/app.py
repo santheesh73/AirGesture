@@ -46,6 +46,7 @@ _ORANGE = (0, 165, 255)
 _WHITE = (255, 255, 255)
 _GREY = (160, 160, 160)
 _BAR_H = 34
+_MINI_BAR_H = 72
 
 
 def _err(msg: str) -> None:
@@ -157,8 +158,51 @@ class OverlayInfo:
     action: str = ""  # the custom/bound action of the current gesture, if any
 
 
-def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
-    """Draw the preview overlay in place. Nothing here is ever written to disk."""
+def _state_colour(state: State) -> tuple[int, int, int]:
+    return {State.LOCKED: _RED, State.DRAGGING: _ORANGE}.get(state, _GREEN)
+
+
+def _gesture_label(info: OverlayInfo) -> str:
+    return f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
+
+
+def _draw_full_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
+    """One-line status bar for the full-size preview."""
+    colour = _state_colour(info.state)
+    cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
+    cv2.putText(frame, info.state.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.65, colour, 2)
+    cv2.putText(frame, _gesture_label(info), (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+    if info.palm_progress > 0:
+        # Progress of the open-palm hold that locks / unlocks.
+        cv2.rectangle(frame, (0, _BAR_H), (int(w * info.palm_progress), _BAR_H + 5), colour, -1)
+    cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+
+
+def _draw_compact_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
+    """Two-line bar for the mini preview: big state and big gesture, readable at a glance."""
+    colour = _state_colour(info.state)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.rectangle(frame, (0, 0), (w, _MINI_BAR_H), (30, 30, 30), -1)
+    cv2.putText(frame, info.state.name, (8, 26), font, 0.8, colour, 2)
+    fps = f"{info.fps:.0f} FPS"
+    (fw, _), _ = cv2.getTextSize(fps, font, 0.5, 1)
+    cv2.putText(frame, fps, (w - fw - 8, 24), font, 0.5, _GREY, 1)
+    label = _gesture_label(info)
+    scale = 0.8
+    # Shrink a long custom-action label so it still fits the narrow window.
+    while scale > 0.45 and cv2.getTextSize(label, font, scale, 2)[0][0] > w - 16:
+        scale -= 0.05
+    cv2.putText(frame, label, (8, 60), font, scale, _WHITE, 2)
+    if info.palm_progress > 0:
+        cv2.rectangle(frame, (0, _MINI_BAR_H), (int(w * info.palm_progress), _MINI_BAR_H + 6), colour, -1)
+
+
+def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact: bool = False) -> None:
+    """Draw the preview overlay in place. Nothing here is ever written to disk.
+
+    ``compact`` is for the mini preview: the frame is already small, so the
+    text is drawn large instead of being scaled down with the image.
+    """
     import cv2
 
     h, w = frame.shape[:2]
@@ -182,28 +226,23 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
         if hand is info.selected:
             cv2.circle(frame, pts[ANCHOR], 9, _ORANGE, 2)  # the pointer anchor
 
-    # Top status bar.
-    cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
-    state_colour = {State.LOCKED: _RED, State.DRAGGING: _ORANGE}.get(info.state, _GREEN)
-    cv2.putText(frame, info.state.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.65, state_colour, 2)
-    label = f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
-    cv2.putText(frame, label, (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
-    if info.palm_progress > 0:
-        # Progress of the open-palm hold that locks / unlocks.
-        cv2.rectangle(frame, (0, _BAR_H), (int(w * info.palm_progress), _BAR_H + 5), state_colour, -1)
-    cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
-
+    if compact:
+        _draw_compact_bar(cv2, frame, info, w)
+    else:
+        _draw_full_bar(cv2, frame, info, w)
     note = {
         "multiple": "More than one hand - ignored",
         "not_allowed": "Hand not allowed - ignored",
     }.get(info.reason)
     if note:
-        cv2.putText(frame, note, (10, _BAR_H + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _ORANGE, 2)
+        top = _MINI_BAR_H if compact else _BAR_H
+        cv2.putText(frame, note, (10, top + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _ORANGE, 2)
 
-    cv2.putText(
-        frame, "Processed locally - nothing saved", (10, h - 10),
-        cv2.FONT_HERSHEY_SIMPLEX, 0.5, _GREY, 1,
-    )
+    if not compact:
+        cv2.putText(
+            frame, "Processed locally - nothing saved", (10, h - 10),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.5, _GREY, 1,
+        )
 
 
 # ----------------------------------------------------------------- main loop
@@ -328,10 +367,10 @@ def _open_preview(cv2, config: Config, screen: tuple[int, int], frame_size: tupl
     if config.preview_mode != "mini":
         cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
         return
-    x, y, w, h = mini_window_rect(screen, frame_size, config)
-    # WINDOW_NORMAL lets OpenCV scale the full-size frame down to the window.
-    cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
-    cv2.resizeWindow(WINDOW, w, h)
+    x, y, _, _ = mini_window_rect(screen, frame_size, config)
+    # AUTOSIZE: the window is exactly the size of the (already shrunk) image,
+    # so Windows display scaling cannot squash or crop it.
+    cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
     cv2.moveWindow(WINDOW, x, y)
     topmost = getattr(cv2, "WND_PROP_TOPMOST", None)  # missing in some OpenCV builds
     if topmost is not None:
@@ -370,12 +409,18 @@ def _loop(config: Config, tracker, controller: Controller,
         info = OverlayInfo(rate, frame.hands, hand, reason, gesture,
                            controller.state, controller.palm_progress,
                            str(action) if action is not None and action.kind != "none" else "")
-        draw_overlay(frame.image, info, config, tracker.connections)
+        image = frame.image
+        compact = config.preview_mode == "mini"
+        if compact:
+            h, w = image.shape[:2]
+            _, _, mw, mh = mini_window_rect(screen, (w, h), config)
+            image = cv2.resize(image, (mw, mh), interpolation=cv2.INTER_AREA)
+        draw_overlay(image, info, config, tracker.connections, compact=compact)
         if not window_open:
             h, w = frame.image.shape[:2]
             _open_preview(cv2, config, screen, (w, h))
             window_open = True
-        cv2.imshow(WINDOW, frame.image)
+        cv2.imshow(WINDOW, image)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q"), 27):
             return
