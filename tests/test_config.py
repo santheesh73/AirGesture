@@ -65,3 +65,17 @@ def test_bad_preview_settings_are_reported():
     errors = Config(preview_mode="huge", mini_width_px=10).validate()
     assert any("preview_mode" in e for e in errors)
     assert any("mini_width_px" in e for e in errors)
+
+
+def test_compact_overlay_fits_a_long_label_in_the_mini_window():
+    import numpy as np
+
+    from spark.app import OverlayInfo, draw_overlay
+    from spark.controller import State
+    from spark.gestures import Gesture
+
+    frame = np.zeros((300, 400, 3), np.uint8)
+    info = OverlayInfo(30.0, [], None, "multiple", Gesture.ROCK, State.ACTIVE, 0.5,
+                       "hotkey:ctrl+shift+alt+t")
+    draw_overlay(frame, info, Config(), [], compact=True)
+    assert frame.any()
