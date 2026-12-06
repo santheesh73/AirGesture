@@ -1,6 +1,6 @@
 # Security and privacy
 
-Naniksa turns a camera image into mouse and keyboard input. That is powerful,
+Spark turns a camera image into mouse and keyboard input. That is powerful,
 so it is built to be **local, minimal and safe by default**.
 
 ## Data handling
@@ -22,8 +22,8 @@ so it is built to be **local, minimal and safe by default**.
 | S3 | One hand only | The tracker looks for 2 hands. If more than one allowed hand is visible, the frame is ignored (treated as "no hand"). `--hand left/right` restricts control to one side. |
 | S4 | Rate limits | At most 4 clicks per second (left + right combined, sliding window). At most 10 scroll notches and 3 volume steps per frame; the excess is dropped, not queued. |
 | S5 | Safe release | The mouse button is released on exit, `Ctrl+C`, lock, crash (`finally`) and hand loss. Losing the hand never clicks. |
-| S6 | Emergency stop | PyAutoGUI's corner fail-safe stays on. Naniksa never moves the cursor to an exact corner itself: it stays 1 px inside the screen edges. |
-| S7 | Model integrity | The model's SHA-256 is pinned on first download (`models/hand_landmarker.task.sha256`) and verified on every start, or checked against `--model-sha256`. On mismatch Naniksa refuses to start and explains how to fix it. |
+| S6 | Emergency stop | PyAutoGUI's corner fail-safe stays on. Spark never moves the cursor to an exact corner itself: it stays 1 px inside the screen edges. |
+| S7 | Model integrity | The model's SHA-256 is pinned on first download (`models/hand_landmarker.task.sha256`) and verified on every start, or checked against `--model-sha256`. On mismatch Spark refuses to start and explains how to fix it. |
 | S8 | Hardened download | HTTPS only, re-checked after every redirect; 30 s timeout; 50 MB cap (both `Content-Length` and bytes actually read); written to a `.part` file and renamed atomically; partial files deleted on failure. |
 | S9 | Offline mode | `--offline` disables socket connections and DNS for the whole process, and never attempts a download. |
 | S10 | Camera privacy | No frame is ever written to disk or the network; the camera is released in `finally`; `--no-preview` for screen sharing. |
@@ -48,14 +48,14 @@ Every protection has automated tests in `tests/` (mostly `tests/test_security.py
 - **Protect the audit log** if you enable it. It shows when you clicked and
   scrolled. Don't put it in a shared or synced folder.
 - **Keep dependencies updated** and re-run `pip-audit -r requirements.txt`.
-- **Don't disable the PyAutoGUI fail-safe**, and don't run Naniksa as
+- **Don't disable the PyAutoGUI fail-safe**, and don't run Spark as
   administrator or root.
 - On macOS, **revoke the Camera and Accessibility permissions** for your
-  terminal when you no longer use Naniksa.
+  terminal when you no longer use Spark.
 
 ## Known limitations
 
-- Naniksa cannot tell *who* a hand belongs to. Locking (S1, S2) and the
+- Spark cannot tell *who* a hand belongs to. Locking (S1, S2) and the
   one-hand rule (S3) reduce, but do not remove, the risk of someone else
   controlling an unlocked session.
 - The model hash is trust-on-first-use unless you pass `--model-sha256` with a
@@ -69,4 +69,4 @@ Every protection has automated tests in `tests/` (mostly `tests/test_security.py
 Please **do not open a public issue** for security problems. Use GitHub's
 private vulnerability reporting instead (the repository's **Security** tab →
 **Report a vulnerability**). Include the steps to reproduce, the OS, the
-Python version and the output of `python -m naniksa --version`.
+Python version and the output of `python -m spark --version`.

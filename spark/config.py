@@ -1,4 +1,4 @@
-"""All tunable numbers for Naniksa live here, and nowhere else."""
+"""All tunable numbers for Spark live here, and nowhere else."""
 from __future__ import annotations
 
 import re
@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
-from naniksa.bindings import DEFAULT_BINDINGS, binding_errors
+from spark.bindings import DEFAULT_BINDINGS, binding_errors
 
 #: Default location for the downloaded model (next to the package, git-ignored).
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
@@ -97,7 +97,7 @@ class Config:
     audit_log_path: Path | None = None
 
     # --- Custom gestures -------------------------------------------------
-    #: Gesture name -> action for the remappable poses (see naniksa/bindings.py).
+    #: Gesture name -> action for the remappable poses (see spark/bindings.py).
     bindings: Mapping[str, str] = field(default_factory=lambda: dict(DEFAULT_BINDINGS))
 
     # --- App ------------------------------------------------------------

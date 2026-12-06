@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from naniksa import app
-from naniksa.actions import DryRunActuator
-from naniksa.bindings import (
+from spark import app
+from spark.actions import DryRunActuator
+from spark.bindings import (
     DEFAULT_BINDINGS,
     MAX_FILE_BYTES,
     REMAPPABLE,
@@ -20,10 +20,10 @@ from naniksa.bindings import (
     parse_action,
     parse_bind_args,
 )
-from naniksa.config import Config
-from naniksa.controller import Controller, State
-from naniksa.gestures import Gesture, classify
-from naniksa.security import AuditLogActuator
+from spark.config import Config
+from spark.controller import Controller, State
+from spark.gestures import Gesture, classify
+from spark.security import AuditLogActuator
 from tests.conftest import FakeClock, make_hand
 
 G = Gesture
@@ -151,7 +151,7 @@ def test_cli_file_then_bind_override(tmp_path):
 
 def test_cli_bad_binding_exits_2(capsys):
     assert app.main(["--bind", "OPEN_PALM=none", "--bind", "ROCK=explode"]) == 2
-    assert capsys.readouterr().err.count("[naniksa] gesture binding error:") == 2
+    assert capsys.readouterr().err.count("[spark] gesture binding error:") == 2
 
 
 def test_cli_list_gestures(capsys):
