@@ -114,6 +114,17 @@ Try it safely first, without moving the real mouse:
 python -m spark --dry-run
 ```
 
+### Desktop shortcut (Windows)
+
+After installing, create a **Spark - Hand Gesture Control** shortcut on your
+desktop by running this once in PowerShell from the project folder:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1
+```
+
+Double-click the shortcut to start Spark. No activation step is needed.
+
 ### Stopping
 
 - Press `Q` or `Esc` in the preview window, or close the window.
