@@ -77,8 +77,10 @@ class Config:
     # --- Cursor mapping -------------------------------------------------
     box_x_min: float = 0.15
     box_x_max: float = 0.85
-    box_y_min: float = 0.10
-    box_y_max: float = 0.65
+    # Low in the picture: the pointer is the index knuckle, and the fingers
+    # above it must stay in view when you reach for the top of the screen.
+    box_y_min: float = 0.25
+    box_y_max: float = 0.80
     #: Reshape the box to the screen's proportions (same centre and width), so
     #: moving your hand 1 cm sideways or up moves the cursor equally far.
     box_match_screen: bool = True

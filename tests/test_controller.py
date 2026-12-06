@@ -42,7 +42,7 @@ def test_map_to_screen_box_and_clamp():
     assert (x, y) == (1, 1)
     x, y = map_to_screen((1.0, 1.0), cfg, SCREEN)
     assert (x, y) == (SCREEN[0] - 2, SCREEN[1] - 2)  # never the exact corner
-    x, y = map_to_screen((0.5, 0.375), cfg, SCREEN)
+    x, y = map_to_screen((0.5, (cfg.box_y_min + cfg.box_y_max) / 2), cfg, SCREEN)
     assert abs(x - 959.5) < 1e-6 and abs(y - 539.5) < 1e-6
 
 

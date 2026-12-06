@@ -67,6 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="show a normal preview window instead of the small always-on-top one")
     p.add_argument("--no-crop", action="store_true",
                    help="keep the camera's black borders instead of cropping them away")
+    p.add_argument("--box-shift", type=float, metavar="F",
+                   help="move the grey box down (positive) or up (negative) by this "
+                        "fraction of the picture height, e.g. 0.05")
     p.add_argument("--corner", choices=CORNERS,
                    help="screen corner of the mini preview (default bottom-right; press C to cycle)")
     p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
@@ -107,6 +110,9 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["show_preview"] = False
     if args.full_preview:
         changes["preview_mode"] = "full"
+    if args.box_shift is not None:
+        changes["box_y_min"] = cfg.box_y_min + args.box_shift
+        changes["box_y_max"] = cfg.box_y_max + args.box_shift
     if args.no_crop:
         changes["crop_black_borders"] = False
     if args.corner is not None:
