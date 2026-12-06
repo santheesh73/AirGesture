@@ -46,7 +46,7 @@ _ORANGE = (0, 165, 255)
 _WHITE = (255, 255, 255)
 _GREY = (160, 160, 160)
 _BAR_H = 34
-_MINI_BAR_H = 72
+_MINI_BAR_H = 44
 
 
 def _err(msg: str) -> None:
@@ -182,30 +182,39 @@ def _draw_full_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
     cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
 
 
-def _draw_compact_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
-    """Two-line bar for the mini preview: big state and big gesture, readable at a glance."""
+def add_compact_bar(image, info: OverlayInfo):
+    """Return the mini preview: a one-line status bar stacked ABOVE the camera
+    image, so the bar never hides any of the picture."""
+    import cv2
+
+    w = image.shape[1]
+    out = cv2.copyMakeBorder(image, _MINI_BAR_H, 0, 0, 0, cv2.BORDER_CONSTANT, value=(30, 30, 30))
     colour = _state_colour(info.state)
     font = cv2.FONT_HERSHEY_SIMPLEX
-    cv2.rectangle(frame, (0, 0), (w, _MINI_BAR_H), (30, 30, 30), -1)
-    cv2.putText(frame, info.state.name, (8, 26), font, 0.8, colour, 2)
+    baseline = _MINI_BAR_H - 14
+    cv2.putText(out, info.state.name, (8, baseline), font, 0.75, colour, 2)
+    left = 8 + cv2.getTextSize(info.state.name, font, 0.75, 2)[0][0] + 16
     fps = f"{info.fps:.0f} FPS"
-    (fw, _), _ = cv2.getTextSize(fps, font, 0.5, 1)
-    cv2.putText(frame, fps, (w - fw - 8, 24), font, 0.5, _GREY, 1)
+    fw = cv2.getTextSize(fps, font, 0.45, 1)[0][0]
+    cv2.putText(out, fps, (w - fw - 8, baseline), font, 0.45, _GREY, 1)
     label = _gesture_label(info)
-    scale = 0.8
-    # Shrink a long custom-action label so it still fits the narrow window.
-    while scale > 0.45 and cv2.getTextSize(label, font, scale, 2)[0][0] > w - 16:
+    room = w - left - fw - 16
+    scale = 0.75
+    # Shrink a long custom-action label so it still fits between state and FPS.
+    while scale > 0.4 and cv2.getTextSize(label, font, scale, 2)[0][0] > room:
         scale -= 0.05
-    cv2.putText(frame, label, (8, 60), font, scale, _WHITE, 2)
+    cv2.putText(out, label, (left, baseline), font, scale, _WHITE, 2)
     if info.palm_progress > 0:
-        cv2.rectangle(frame, (0, _MINI_BAR_H), (int(w * info.palm_progress), _MINI_BAR_H + 6), colour, -1)
+        # Progress of the open-palm hold, along the bottom of the bar.
+        cv2.rectangle(out, (0, _MINI_BAR_H - 5), (int(w * info.palm_progress), _MINI_BAR_H - 1), colour, -1)
+    return out
 
 
 def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact: bool = False) -> None:
     """Draw the preview overlay in place. Nothing here is ever written to disk.
 
-    ``compact`` is for the mini preview: the frame is already small, so the
-    text is drawn large instead of being scaled down with the image.
+    ``compact`` is for the mini preview: no status bar is drawn on the image;
+    add_compact_bar() puts it above the image.
     """
     import cv2
 
@@ -230,16 +239,14 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact:
         if hand is info.selected:
             cv2.circle(frame, pts[ANCHOR], 9, _ORANGE, 2)  # the pointer anchor
 
-    if compact:
-        _draw_compact_bar(cv2, frame, info, w)
-    else:
+    if not compact:  # the mini preview's bar is added above the image instead
         _draw_full_bar(cv2, frame, info, w)
     note = {
         "multiple": "More than one hand - ignored",
         "not_allowed": "Hand not allowed - ignored",
     }.get(info.reason)
     if note:
-        top = _MINI_BAR_H if compact else _BAR_H
+        top = 0 if compact else _BAR_H
         cv2.putText(frame, note, (10, top + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _ORANGE, 2)
 
     if not compact:
@@ -362,7 +369,7 @@ def mini_window_rect(screen: tuple[int, int], frame: tuple[int, int],
     sw, sh = screen
     fw, fh = frame
     w = min(config.mini_width_px, sw)
-    h = max(1, round(w * fh / fw))
+    h = max(1, round(w * fh / fw)) + _MINI_BAR_H  # camera image + status bar above it
     x = config.mini_margin_px if corner.endswith("left") else sw - w - config.mini_margin_px
     y = config.mini_margin_px if corner.startswith("top") else sh - h - config.mini_bottom_px
     return max(0, x), max(0, y), w, h
@@ -427,8 +434,10 @@ def _loop(config: Config, tracker, controller: Controller,
         if compact:
             h, w = image.shape[:2]
             _, _, mw, mh = mini_window_rect(screen, (w, h), config)
-            image = cv2.resize(image, (mw, mh), interpolation=cv2.INTER_AREA)
+            image = cv2.resize(image, (mw, mh - _MINI_BAR_H), interpolation=cv2.INTER_AREA)
         draw_overlay(image, info, config, tracker.connections, compact=compact)
+        if compact:
+            image = add_compact_bar(image, info)
         if not window_open:
             h, w = frame.image.shape[:2]
             _open_preview(cv2, config, screen, (w, h), corner)

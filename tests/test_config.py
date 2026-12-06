@@ -49,7 +49,7 @@ def test_mini_window_sits_in_bottom_right_and_keeps_aspect():
 
     cfg = Config()
     x, y, w, h = mini_window_rect((1920, 1080), (640, 480), cfg)
-    assert (w, h) == (cfg.mini_width_px, round(cfg.mini_width_px * 480 / 640))
+    assert w == cfg.mini_width_px and h > round(cfg.mini_width_px * 480 / 640)
     assert x + w + cfg.mini_margin_px == 1920
     assert y + h + cfg.mini_bottom_px == 1080
 
@@ -74,11 +74,16 @@ def test_compact_overlay_fits_a_long_label_in_the_mini_window():
     from spark.controller import State
     from spark.gestures import Gesture
 
+    from spark.app import add_compact_bar
+
     frame = np.zeros((300, 400, 3), np.uint8)
     info = OverlayInfo(30.0, [], None, "multiple", Gesture.ROCK, State.ACTIVE, 0.5,
                        "hotkey:ctrl+shift+alt+t")
     draw_overlay(frame, info, Config(), [], compact=True)
-    assert frame.any()
+    out = add_compact_bar(frame, info)
+    # The bar is stacked above the picture: the camera image is untouched below it.
+    assert out.shape[0] > 300 and out.shape[1] == 400
+    assert (out[-300:] == frame).all()
 
 
 def test_mini_window_can_sit_in_every_corner_and_c_cycles_them():
