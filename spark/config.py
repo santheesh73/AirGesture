@@ -9,6 +9,9 @@ from typing import Mapping
 from spark.bindings import DEFAULT_BINDINGS, binding_errors
 
 #: Default location for the downloaded model (next to the package, git-ignored).
+#: Corners the mini preview can sit in, in the order the C key cycles them.
+CORNERS = ("bottom-right", "bottom-left", "top-left", "top-right")
+
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
 
 MODEL_URL = (
@@ -107,6 +110,8 @@ class Config:
     preview_mode: str = "mini"
     #: Width of the mini preview; the height follows the camera's aspect ratio.
     mini_width_px: int = 400
+    #: Screen corner of the mini preview; press C in the preview to cycle.
+    mini_corner: str = "bottom-right"
     #: Gap between the mini preview and the right screen edge.
     mini_margin_px: int = 24
     #: Gap above the bottom screen edge, leaving room for the Windows taskbar.
@@ -209,6 +214,8 @@ class Config:
         check(self.preview_mode in ("mini", "full"),
               f"preview_mode must be mini or full (got {self.preview_mode!r})")
         int_range("mini_width_px", 160, 1920)
+        check(self.mini_corner in CORNERS,
+              f"mini_corner must be one of {', '.join(CORNERS)} (got {self.mini_corner!r})")
         int_range("mini_margin_px", 0, 500)
         int_range("mini_bottom_px", 0, 500)
         return errors

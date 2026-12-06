@@ -79,3 +79,21 @@ def test_compact_overlay_fits_a_long_label_in_the_mini_window():
                        "hotkey:ctrl+shift+alt+t")
     draw_overlay(frame, info, Config(), [], compact=True)
     assert frame.any()
+
+
+def test_mini_window_can_sit_in_every_corner_and_c_cycles_them():
+    from spark.app import build_parser, config_from_args, mini_window_rect, next_corner
+    from spark.config import CORNERS
+
+    cfg = Config()
+    x, y, w, h = mini_window_rect((1920, 1080), (640, 480), cfg, "top-left")
+    assert (x, y) == (cfg.mini_margin_px, cfg.mini_margin_px)
+    x, y, w, h = mini_window_rect((1920, 1080), (640, 480), cfg, "bottom-left")
+    assert x == cfg.mini_margin_px and y + h + cfg.mini_bottom_px == 1080
+    seen = [CORNERS[0]]
+    for _ in CORNERS:
+        seen.append(next_corner(seen[-1]))
+    assert seen[-1] == CORNERS[0] and set(seen) == set(CORNERS)
+    args = build_parser().parse_args(["--corner", "top-left"])
+    assert config_from_args(args).mini_corner == "top-left"
+    assert any("mini_corner" in e for e in Config(mini_corner="middle").validate())
