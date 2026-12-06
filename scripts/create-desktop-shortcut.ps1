@@ -1,4 +1,4 @@
-# Creates a "Spark - Hand Gesture Control" shortcut on the Windows desktop.
+# Creates the "Spark - Hand Gesture Control" and "Spark Settings" shortcuts on the Windows desktop.
 # Run it once from the project folder, after creating .venv and installing
 # requirements:  powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1
 $ErrorActionPreference = 'Stop'
@@ -29,3 +29,15 @@ $shortcut.WindowStyle = 7
 $shortcut.Save()
 
 Write-Host "[spark] Shortcut created: $link"
+
+# A second shortcut opens the gesture settings window. pythonw.exe runs it
+# without a console window.
+$pythonw = Join-Path $project '.venv\Scripts\pythonw.exe'
+$settings = $shell.CreateShortcut((Join-Path $desktop 'Spark Settings.lnk'))
+$settings.TargetPath = $pythonw
+$settings.Arguments = '-m spark --settings'
+$settings.WorkingDirectory = $project
+$settings.Description = 'Choose what each Spark gesture does'
+$settings.IconLocation = "$env:SystemRoot\System32\shell32.dll,21"
+$settings.Save()
+Write-Host "[spark] Shortcut created: $(Join-Path $desktop 'Spark Settings.lnk')"

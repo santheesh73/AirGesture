@@ -27,3 +27,6 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Personal gesture settings saved by the settings window
+/gestures.json
