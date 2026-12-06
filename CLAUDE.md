@@ -74,7 +74,7 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
 - States: Locked (start) → Active → Pinching → Dragging. Quick pinch = click on release;
   hold ≥ 0.45 s = drag. Hand lost (after a 0.15 s grace) releases, never clicks.
   Locked: nothing reaches the actuator.
-- Cursor: active box x 0.15–0.85, y 0.10–0.65 → screen, clamped 1 px inside the edges,
+- Cursor: active box x 0.15–0.85, y 0.25–0.80 → screen, clamped 1 px inside the edges,
   One Euro filter (1.2 / 0.01 / 1.0), `move_to` only when the integer position changes.
 
 ## Security requirements (all mandatory, all tested)

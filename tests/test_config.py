@@ -8,7 +8,7 @@ def test_defaults_match_spec():
     c = Config()
     assert (c.pinch_on, c.pinch_off, c.pinch_reach) == (0.28, 0.38, 1.1)
     assert c.stable_frames == 3
-    assert (c.box_x_min, c.box_x_max, c.box_y_min, c.box_y_max) == (0.15, 0.85, 0.10, 0.65)
+    assert (c.box_x_min, c.box_x_max, c.box_y_min, c.box_y_max) == (0.15, 0.85, 0.25, 0.80)
     assert (c.min_cutoff, c.beta, c.d_cutoff) == (1.2, 0.01, 1.0)
     assert c.num_hands == 2
     assert c.model_url.startswith("https://")
@@ -102,3 +102,10 @@ def test_mini_window_can_sit_in_every_corner_and_c_cycles_them():
     args = build_parser().parse_args(["--corner", "top-left"])
     assert config_from_args(args).mini_corner == "top-left"
     assert any("mini_corner" in e for e in Config(mini_corner="middle").validate())
+
+
+def test_box_shift_moves_the_box_and_bad_shifts_are_rejected():
+    c = config_from_args(build_parser().parse_args(["--box-shift", "0.1"]))
+    assert abs(c.box_y_min - 0.35) < 1e-9 and abs(c.box_y_max - 0.90) < 1e-9
+    bad = config_from_args(build_parser().parse_args(["--box-shift", "0.5"]))
+    assert any("box_y_max" in e for e in bad.validate())
