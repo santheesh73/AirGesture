@@ -20,9 +20,9 @@ from spark.actions import (
 )
 from spark import bindings as binding_rules
 from spark.bindings import BindingError
-from spark.config import Config
-from spark.controller import Controller, State
-from spark.gestures import ANCHOR, Gesture, GestureRecognizer
+from spark.config import CORNERS, Config
+from spark.controller import Controller, State, fit_box_to_screen
+from spark.gestures import POINTERS, Gesture, GestureRecognizer
 from spark.hand_tracker import (
     CameraError,
     Hand,
@@ -46,6 +46,7 @@ _ORANGE = (0, 165, 255)
 _WHITE = (255, 255, 255)
 _GREY = (160, 160, 160)
 _BAR_H = 34
+_MINI_BAR_H = 44
 
 
 def _err(msg: str) -> None:
@@ -62,6 +63,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--camera", type=int, metavar="N", help="camera index (default 0)")
     p.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
     p.add_argument("--no-preview", action="store_true", help="hide the preview window (for screen sharing)")
+    p.add_argument("--full-preview", action="store_true",
+                   help="show a normal preview window instead of the small always-on-top one")
+    p.add_argument("--no-crop", action="store_true",
+                   help="keep the camera's black borders instead of cropping them away")
+    p.add_argument("--pointer", choices=("tip", "knuckle"),
+                   help="what the cursor follows: index fingertip (default) or knuckle (steadier clicks)")
+    p.add_argument("--box-shift", type=float, metavar="F",
+                   help="move the grey box down (positive) or up (negative) by this "
+                        "fraction of the picture height, e.g. 0.05")
+    p.add_argument("--corner", choices=CORNERS,
+                   help="screen corner of the mini preview (default bottom-right; press C to cycle)")
     p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
     p.add_argument("--beta", type=float, help="One Euro beta: higher = less lag on fast moves (default 0.01)")
 
@@ -98,6 +110,17 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["dry_run"] = True
     if args.no_preview:
         changes["show_preview"] = False
+    if args.full_preview:
+        changes["preview_mode"] = "full"
+    if args.pointer is not None:
+        changes["pointer"] = args.pointer
+    if args.box_shift is not None:
+        changes["box_y_min"] = cfg.box_y_min + args.box_shift
+        changes["box_y_max"] = cfg.box_y_max + args.box_shift
+    if args.no_crop:
+        changes["crop_black_borders"] = False
+    if args.corner is not None:
+        changes["mini_corner"] = args.corner
     if args.min_cutoff is not None:
         changes["min_cutoff"] = args.min_cutoff
     if args.beta is not None:
@@ -153,8 +176,60 @@ class OverlayInfo:
     action: str = ""  # the custom/bound action of the current gesture, if any
 
 
-def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
-    """Draw the preview overlay in place. Nothing here is ever written to disk."""
+def _state_colour(state: State) -> tuple[int, int, int]:
+    return {State.LOCKED: _RED, State.DRAGGING: _ORANGE}.get(state, _GREEN)
+
+
+def _gesture_label(info: OverlayInfo) -> str:
+    return f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
+
+
+def _draw_full_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
+    """One-line status bar for the full-size preview."""
+    colour = _state_colour(info.state)
+    cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
+    cv2.putText(frame, info.state.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.65, colour, 2)
+    cv2.putText(frame, _gesture_label(info), (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+    if info.palm_progress > 0:
+        # Progress of the open-palm hold that locks / unlocks.
+        cv2.rectangle(frame, (0, _BAR_H), (int(w * info.palm_progress), _BAR_H + 5), colour, -1)
+    cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
+
+
+def add_compact_bar(image, info: OverlayInfo):
+    """Return the mini preview: a one-line status bar stacked ABOVE the camera
+    image, so the bar never hides any of the picture."""
+    import cv2
+
+    w = image.shape[1]
+    out = cv2.copyMakeBorder(image, _MINI_BAR_H, 0, 0, 0, cv2.BORDER_CONSTANT, value=(30, 30, 30))
+    colour = _state_colour(info.state)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    baseline = _MINI_BAR_H - 14
+    cv2.putText(out, info.state.name, (8, baseline), font, 0.75, colour, 2)
+    left = 8 + cv2.getTextSize(info.state.name, font, 0.75, 2)[0][0] + 16
+    fps = f"{info.fps:.0f} FPS"
+    fw = cv2.getTextSize(fps, font, 0.45, 1)[0][0]
+    cv2.putText(out, fps, (w - fw - 8, baseline), font, 0.45, _GREY, 1)
+    label = _gesture_label(info)
+    room = w - left - fw - 16
+    scale = 0.75
+    # Shrink a long custom-action label so it still fits between state and FPS.
+    while scale > 0.4 and cv2.getTextSize(label, font, scale, 2)[0][0] > room:
+        scale -= 0.05
+    cv2.putText(out, label, (left, baseline), font, scale, _WHITE, 2)
+    if info.palm_progress > 0:
+        # Progress of the open-palm hold, along the bottom of the bar.
+        cv2.rectangle(out, (0, _MINI_BAR_H - 5), (int(w * info.palm_progress), _MINI_BAR_H - 1), colour, -1)
+    return out
+
+
+def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact: bool = False) -> None:
+    """Draw the preview overlay in place. Nothing here is ever written to disk.
+
+    ``compact`` is for the mini preview: no status bar is drawn on the image;
+    add_compact_bar() puts it above the image.
+    """
     import cv2
 
     h, w = frame.shape[:2]
@@ -176,30 +251,23 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections) -> None:
         for pt in pts:
             cv2.circle(frame, pt, 3, _WHITE, -1)
         if hand is info.selected:
-            cv2.circle(frame, pts[ANCHOR], 9, _ORANGE, 2)  # the pointer anchor
+            cv2.circle(frame, pts[POINTERS[config.pointer]], 9, _ORANGE, 2)  # what the cursor follows
 
-    # Top status bar.
-    cv2.rectangle(frame, (0, 0), (w, _BAR_H), (30, 30, 30), -1)
-    state_colour = {State.LOCKED: _RED, State.DRAGGING: _ORANGE}.get(info.state, _GREEN)
-    cv2.putText(frame, info.state.name, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.65, state_colour, 2)
-    label = f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
-    cv2.putText(frame, label, (150, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
-    if info.palm_progress > 0:
-        # Progress of the open-palm hold that locks / unlocks.
-        cv2.rectangle(frame, (0, _BAR_H), (int(w * info.palm_progress), _BAR_H + 5), state_colour, -1)
-    cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
-
+    if not compact:  # the mini preview's bar is added above the image instead
+        _draw_full_bar(cv2, frame, info, w)
     note = {
         "multiple": "More than one hand - ignored",
         "not_allowed": "Hand not allowed - ignored",
     }.get(info.reason)
     if note:
-        cv2.putText(frame, note, (10, _BAR_H + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _ORANGE, 2)
+        top = 0 if compact else _BAR_H
+        cv2.putText(frame, note, (10, top + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _ORANGE, 2)
 
-    cv2.putText(
-        frame, "Processed locally - nothing saved", (10, h - 10),
-        cv2.FONT_HERSHEY_SIMPLEX, 0.5, _GREY, 1,
-    )
+    if not compact:
+        cv2.putText(
+            frame, "Processed locally - nothing saved", (10, h - 10),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.5, _GREY, 1,
+        )
 
 
 # ----------------------------------------------------------------- main loop
@@ -280,7 +348,7 @@ def run(
 
     code = EXIT_OK
     try:
-        _loop(config, tracker, controller)
+        _loop(config, tracker, controller, actuator.screen_size())
     except CameraError as exc:
         _err(f"camera error: {exc}")
         code = EXIT_CAMERA
@@ -304,19 +372,70 @@ def run(
     return code
 
 
-def _loop(config: Config, tracker, controller: Controller) -> None:
+def mini_window_rect(screen: tuple[int, int], frame: tuple[int, int],
+                     config: Config, corner: str | None = None) -> tuple[int, int, int, int]:
+    """(x, y, width, height) of the mini preview in a screen corner.
+
+    Keeps the camera's aspect ratio and never places the window off-screen.
+    The bottom gap is larger to leave room for the Windows taskbar.
+    """
+    corner = corner or config.mini_corner
+    sw, sh = screen
+    fw, fh = frame
+    w = min(config.mini_width_px, sw)
+    h = max(1, round(w * fh / fw)) + _MINI_BAR_H  # camera image + status bar above it
+    x = config.mini_margin_px if corner.endswith("left") else sw - w - config.mini_margin_px
+    y = config.mini_margin_px if corner.startswith("top") else sh - h - config.mini_bottom_px
+    return max(0, x), max(0, y), w, h
+
+
+def next_corner(corner: str) -> str:
+    """The corner the C key moves the mini preview to next (clockwise)."""
+    return CORNERS[(CORNERS.index(corner) + 1) % len(CORNERS)]
+
+
+def _open_preview(cv2, config: Config, screen: tuple[int, int], frame_size: tuple[int, int],
+                  corner: str) -> None:
+    """Create the preview window; in mini mode make it small and always on top."""
+    if config.preview_mode != "mini":
+        cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
+        return
+    x, y, _, _ = mini_window_rect(screen, frame_size, config, corner)
+    # AUTOSIZE: the window is exactly the size of the (already shrunk) image,
+    # so Windows display scaling cannot squash or crop it.
+    cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
+    cv2.moveWindow(WINDOW, x, y)
+    topmost = getattr(cv2, "WND_PROP_TOPMOST", None)  # missing in some OpenCV builds
+    if topmost is not None:
+        try:
+            cv2.setWindowProperty(WINDOW, topmost, 1)
+        except cv2.error:
+            _err("could not keep the preview on top of other windows.")
+
+
+def _loop(config: Config, tracker, controller: Controller,
+          screen: tuple[int, int] = (1920, 1080)) -> None:
     cv2 = None
     if config.show_preview:
         import cv2
     recognizer = GestureRecognizer(config)
     fps = _FPS(config.fps_smoothing)
+    window_open = False
+    shown_size: tuple[int, int] | None = None
+    box_for: tuple[int, int] | None = None
+    corner = config.mini_corner
 
     while True:
         frame = tracker.read()
+        if frame.image.shape[:2] != box_for:
+            # First frame, or the black borders were just cropped: reshape the
+            # active box for this picture so it matches the screen.
+            box_for = frame.image.shape[:2]
+            controller.config = fit_box_to_screen(config, (box_for[1], box_for[0]), screen)
         hand, reason = select_hand(frame.hands, config.allowed_hand)
         if hand is not None:
             gesture = recognizer.update(hand.landmarks, frame.aspect)
-            controller.update(gesture, hand.landmarks[ANCHOR])
+            controller.update(gesture, hand.landmarks[POINTERS[config.pointer]])
         else:
             # No hand, a disallowed hand or two hands (S3): nothing may act.
             controller.update(None, None)
@@ -331,11 +450,35 @@ def _loop(config: Config, tracker, controller: Controller) -> None:
         info = OverlayInfo(rate, frame.hands, hand, reason, gesture,
                            controller.state, controller.palm_progress,
                            str(action) if action is not None and action.kind != "none" else "")
-        draw_overlay(frame.image, info, config, tracker.connections)
-        cv2.imshow(WINDOW, frame.image)
+        image = frame.image
+        compact = config.preview_mode == "mini"
+        if compact:
+            h, w = image.shape[:2]
+            _, _, mw, mh = mini_window_rect(screen, (w, h), config)
+            image = cv2.resize(image, (mw, mh - _MINI_BAR_H), interpolation=cv2.INTER_AREA)
+        draw_overlay(image, info, controller.config, tracker.connections, compact=compact)
+        if compact:
+            image = add_compact_bar(image, info)
+        if not window_open:
+            h, w = frame.image.shape[:2]
+            _open_preview(cv2, config, screen, (w, h), corner)
+            window_open = True
+        elif compact and frame.image.shape[:2] != shown_size:
+            # The picture changed shape (black borders were just cropped):
+            # put the resized window back in its corner.
+            h, w = frame.image.shape[:2]
+            x, y, _, _ = mini_window_rect(screen, (w, h), config, corner)
+            cv2.moveWindow(WINDOW, x, y)
+        shown_size = frame.image.shape[:2]
+        cv2.imshow(WINDOW, image)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q"), 27):
             return
+        if compact and key in (ord("c"), ord("C")):
+            corner = next_corner(corner)
+            h, w = frame.image.shape[:2]
+            x, y, _, _ = mini_window_rect(screen, (w, h), config, corner)
+            cv2.moveWindow(WINDOW, x, y)
         if key in (ord("p"), ord("P")):
             controller.lock("key")
         if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
