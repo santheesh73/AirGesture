@@ -162,7 +162,7 @@ applications**, so you can work anywhere while seeing your hand.
 
 ```
 ┌─ Spark ──────────────────────────┐
-│ ACTIVE   MOVE              30 FPS │  ← state and current gesture
+│ ACTIVE  MOVE    30 FPS [Settings] │  ← state, gesture, settings button
 ├──────────────────────────────────┤
 │      ┌──────────────────┐        │
 │      │   grey box  ☝️   │        │  ← the box maps onto your screen
@@ -179,6 +179,7 @@ applications**, so you can work anywhere while seeing your hand.
 **Moving it:**
 
 - **Drag** it by its title bar, anywhere.
+- Click **Settings** in its bar (or press **`S`**) to [customise gestures](#-custom-gestures).
 - Press **`C`** while it is selected to jump to the next corner
   (bottom-right → bottom-left → top-left → top-right).
 - Choose the starting corner with `--corner top-left` (or `top-right`,
@@ -209,14 +210,15 @@ the same, so no binding can weaken the safety features.
 
 ### The easy way: the settings window
 
-**Windows:** double-click **Spark Settings** on your desktop.
-**Any OS:** run `python -m spark --settings`.
+- Click **Settings** in the mini preview's bar (or press **S** while it is selected), or
+- **Windows:** double-click **Spark Settings** on your desktop, or
+- **Any OS:** run `python -m spark --settings`.
 
 <p align="center"><img src="docs/settings-window.png" alt="Spark gesture settings window" width="640"></p>
 
 1. Pick an action for each gesture from its drop-down.
 2. For **Keyboard shortcut**, type the keys in the box next to it, e.g. `alt+tab`.
-3. Click **Save**, then restart Spark.
+3. Click **Save**. A running Spark switches to the new gestures within a second.
 
 Your choices are saved to `gestures.json` in the Spark folder and loaded
 every time Spark starts. **Reset to defaults** puts everything back.

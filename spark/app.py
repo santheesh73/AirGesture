@@ -47,6 +47,8 @@ _WHITE = (255, 255, 255)
 _GREY = (160, 160, 160)
 _BAR_H = 34
 _MINI_BAR_H = 44
+_SETTINGS_W = 74
+_SETTINGS_LABEL = "Settings"
 
 
 def _err(msg: str) -> None:
@@ -147,6 +149,7 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None,
         merged = dict(cfg.bindings)
         if args.gestures is not None:
             merged = binding_rules.merge(binding_rules.load_file(args.gestures), merged)
+            changes["gestures_path"] = Path(args.gestures)
         if args.bind:
             merged = binding_rules.merge(binding_rules.parse_bind_args(args.bind), merged)
         changes["bindings"] = merged
@@ -201,6 +204,11 @@ def _draw_full_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
     cv2.putText(frame, f"{info.fps:4.1f} FPS", (w - 110, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _WHITE, 1)
 
 
+def settings_button_rect(width: int) -> tuple[int, int, int, int]:
+    """(x0, y0, x1, y1) of the Settings button in the mini preview's bar."""
+    return width - 8 - _SETTINGS_W, 8, width - 8, _MINI_BAR_H - 10
+
+
 def add_compact_bar(image, info: OverlayInfo):
     """Return the mini preview: a one-line status bar stacked ABOVE the camera
     image, so the bar never hides any of the picture."""
@@ -213,11 +221,17 @@ def add_compact_bar(image, info: OverlayInfo):
     baseline = _MINI_BAR_H - 14
     cv2.putText(out, info.state.name, (8, baseline), font, 0.75, colour, 2)
     left = 8 + cv2.getTextSize(info.state.name, font, 0.75, 2)[0][0] + 16
+    bx0, by0, bx1, by1 = settings_button_rect(w)
+    cv2.rectangle(out, (bx0, by0), (bx1, by1), (70, 70, 70), -1)
+    cv2.rectangle(out, (bx0, by0), (bx1, by1), _GREY, 1)
+    tw, th = cv2.getTextSize(_SETTINGS_LABEL, font, 0.45, 1)[0]
+    cv2.putText(out, _SETTINGS_LABEL, (bx0 + (bx1 - bx0 - tw) // 2, by0 + (by1 - by0 + th) // 2),
+                font, 0.45, _WHITE, 1)
     fps = f"{info.fps:.0f} FPS"
-    fw = cv2.getTextSize(fps, font, 0.45, 1)[0][0]
-    cv2.putText(out, fps, (w - fw - 8, baseline), font, 0.45, _GREY, 1)
+    fw = cv2.getTextSize(fps, font, 0.4, 1)[0][0]
+    cv2.putText(out, fps, (bx0 - fw - 8, baseline), font, 0.4, _GREY, 1)
     label = _gesture_label(info)
-    room = w - left - fw - 16
+    room = bx0 - fw - left - 20
     scale = 0.75
     # Shrink a long custom-action label so it still fits between state and FPS.
     while scale > 0.4 and cv2.getTextSize(label, font, scale, 2)[0][0] > room:
@@ -418,6 +432,61 @@ def _open_preview(cv2, config: Config, screen: tuple[int, int], frame_size: tupl
             _err("could not keep the preview on top of other windows.")
 
 
+def open_settings(gestures_path: Path, running=None):
+    """Open the settings window in its own process, so tracking keeps running.
+
+    ``running`` is the process from a previous call: while that window is
+    still open, a second one is not started. Returns the process.
+    """
+    import subprocess  # nosec B404 # justification: starts only this same Python with fixed arguments
+
+    if running is not None and running.poll() is None:
+        return running
+    python = Path(sys.executable)
+    # On Windows, pythonw.exe shows no console window for the settings window.
+    windowless = python.with_name("pythonw.exe")
+    if windowless.exists():
+        python = windowless
+    cmd = [str(python), "-m", "spark", "--settings", "--gestures", str(gestures_path)]
+    root = Path(__file__).resolve().parent.parent
+    return subprocess.Popen(cmd, cwd=root)  # nosec B603 # justification: fixed argv, no shell, our own module
+
+
+class _BindingsWatcher:
+    """Reload the bindings file when it changes, e.g. after Save in the settings window."""
+
+    def __init__(self, path: Path | None, interval: float) -> None:
+        self.path, self.interval = path, interval
+        self._next = 0.0
+        self._stamp = self._mtime()
+
+    def _mtime(self) -> float | None:
+        try:
+            return self.path.stat().st_mtime if self.path else None
+        except OSError:
+            return None
+
+    def poll(self, now: float, controller: Controller) -> None:
+        if self.path is None or now < self._next:
+            return
+        self._next = now + self.interval
+        stamp = self._mtime()
+        if stamp is None or stamp == self._stamp:
+            return
+        self._stamp = stamp
+        try:
+            bindings = binding_rules.merge(binding_rules.load_file(self.path))
+        except BindingError as exc:
+            _err(f"not reloading {self.path}: " + "; ".join(exc.errors))
+            return
+        errors = binding_rules.binding_errors(bindings)
+        if errors:
+            _err(f"not reloading {self.path}: " + "; ".join(errors))
+            return
+        controller.set_bindings(bindings)
+        _err("gesture settings reloaded.")
+
+
 def _loop(config: Config, tracker, controller: Controller,
           screen: tuple[int, int] = (1920, 1080)) -> None:
     cv2 = None
@@ -429,6 +498,18 @@ def _loop(config: Config, tracker, controller: Controller,
     shown_size: tuple[int, int] | None = None
     box_for: tuple[int, int] | None = None
     corner = config.mini_corner
+    gestures_path = config.gestures_path or DEFAULT_GESTURES_FILE
+    watcher = _BindingsWatcher(gestures_path, config.gestures_reload_s)
+    settings_proc = None
+    clicked = {"settings": False}
+
+    def on_mouse(event, x, y, _flags, _param) -> None:
+        if event == cv2.EVENT_LBUTTONUP and image_width[0]:
+            x0, y0, x1, y1 = settings_button_rect(image_width[0])
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                clicked["settings"] = True
+
+    image_width = [0]
 
     while True:
         frame = tracker.read()
@@ -436,7 +517,8 @@ def _loop(config: Config, tracker, controller: Controller,
             # First frame, or the black borders were just cropped: reshape the
             # active box for this picture so it matches the screen.
             box_for = frame.image.shape[:2]
-            controller.config = fit_box_to_screen(config, (box_for[1], box_for[0]), screen)
+            base = dataclasses.replace(config, bindings=controller.config.bindings)
+            controller.config = fit_box_to_screen(base, (box_for[1], box_for[0]), screen)
         hand, reason = select_hand(frame.hands, config.allowed_hand)
         if hand is not None:
             gesture = recognizer.update(hand.landmarks, frame.aspect)
@@ -448,6 +530,7 @@ def _loop(config: Config, tracker, controller: Controller,
                 recognizer.reset()
             gesture = Gesture.NONE
         rate = fps.tick(time.monotonic())
+        watcher.poll(time.monotonic(), controller)
 
         if cv2 is None:
             continue
@@ -467,6 +550,8 @@ def _loop(config: Config, tracker, controller: Controller,
         if not window_open:
             h, w = frame.image.shape[:2]
             _open_preview(cv2, config, screen, (w, h), corner)
+            if compact:
+                cv2.setMouseCallback(WINDOW, on_mouse)
             window_open = True
         elif compact and frame.image.shape[:2] != shown_size:
             # The picture changed shape (black borders were just cropped):
@@ -475,6 +560,7 @@ def _loop(config: Config, tracker, controller: Controller,
             x, y, _, _ = mini_window_rect(screen, (w, h), config, corner)
             cv2.moveWindow(WINDOW, x, y)
         shown_size = frame.image.shape[:2]
+        image_width[0] = image.shape[1]
         cv2.imshow(WINDOW, image)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q"), 27):
@@ -486,6 +572,9 @@ def _loop(config: Config, tracker, controller: Controller,
             cv2.moveWindow(WINDOW, x, y)
         if key in (ord("p"), ord("P")):
             controller.lock("key")
+        if key in (ord("s"), ord("S")) or clicked["settings"]:
+            clicked["settings"] = False
+            settings_proc = open_settings(gestures_path, settings_proc)
         if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
             return  # window closed
 
