@@ -21,7 +21,7 @@ from spark.actions import (
 from spark import bindings as binding_rules
 from spark.bindings import BindingError
 from spark.config import CORNERS, Config
-from spark.controller import Controller, State
+from spark.controller import Controller, State, fit_box_to_screen
 from spark.gestures import ANCHOR, Gesture, GestureRecognizer
 from spark.hand_tracker import (
     CameraError,
@@ -412,10 +412,16 @@ def _loop(config: Config, tracker, controller: Controller,
     fps = _FPS(config.fps_smoothing)
     window_open = False
     shown_size: tuple[int, int] | None = None
+    box_for: tuple[int, int] | None = None
     corner = config.mini_corner
 
     while True:
         frame = tracker.read()
+        if frame.image.shape[:2] != box_for:
+            # First frame, or the black borders were just cropped: reshape the
+            # active box for this picture so it matches the screen.
+            box_for = frame.image.shape[:2]
+            controller.config = fit_box_to_screen(config, (box_for[1], box_for[0]), screen)
         hand, reason = select_hand(frame.hands, config.allowed_hand)
         if hand is not None:
             gesture = recognizer.update(hand.landmarks, frame.aspect)
@@ -440,7 +446,7 @@ def _loop(config: Config, tracker, controller: Controller,
             h, w = image.shape[:2]
             _, _, mw, mh = mini_window_rect(screen, (w, h), config)
             image = cv2.resize(image, (mw, mh - _MINI_BAR_H), interpolation=cv2.INTER_AREA)
-        draw_overlay(image, info, config, tracker.connections, compact=compact)
+        draw_overlay(image, info, controller.config, tracker.connections, compact=compact)
         if compact:
             image = add_compact_bar(image, info)
         if not window_open:

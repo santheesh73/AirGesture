@@ -233,3 +233,30 @@ def test_full_pipeline_synthetic_hand_click_and_drag(clock):
     run(pinched, 25)  # ~0.75 s: becomes a drag
     run(point, 6)
     assert act.non_moves()[1:] == [("mouse_down",), ("mouse_up",)]
+
+
+# ------------------------------------------------------- box shaped like screen
+def _ratio(cfg, frame):
+    fw, fh = frame
+    return ((cfg.box_x_max - cfg.box_x_min) * fw) / ((cfg.box_y_max - cfg.box_y_min) * fh)
+
+
+def test_box_takes_the_screen_shape_and_stays_in_the_picture():
+    from spark.config import Config
+    from spark.controller import fit_box_to_screen
+
+    for frame in ((640, 480), (480, 270), (1280, 720)):
+        for screen in ((1920, 1080), (1440, 900), (1280, 1024)):
+            cfg = fit_box_to_screen(Config(), frame, screen)
+            assert abs(_ratio(cfg, frame) - screen[0] / screen[1]) < 1e-6
+            assert 0 <= cfg.box_x_min < cfg.box_x_max <= 1
+            assert 0 <= cfg.box_y_min < cfg.box_y_max <= 1
+            assert cfg.validate() == []
+
+
+def test_box_shape_can_be_turned_off():
+    from spark.config import Config
+    from spark.controller import fit_box_to_screen
+
+    cfg = Config(box_match_screen=False)
+    assert fit_box_to_screen(cfg, (640, 480), (1920, 1080)) is cfg
