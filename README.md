@@ -141,6 +141,11 @@ seeing the camera. To move it:
  For a normal-size
 window use `--full-preview`.
 
+Some webcams pad their picture with black bars. Spark detects them during the
+first half second and crops them away, so the grey active box covers the real
+picture and you can reach every edge of the screen. Use `--no-crop` to keep
+the bars.
+
 ### Stopping
 
 - Press `Q` or `Esc` in the preview window, or close the window.

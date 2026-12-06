@@ -182,6 +182,31 @@ def _hand_connections() -> list[tuple[int, int]]:
     return [(c.start, c.end) for c in vision.HandLandmarksConnections.HAND_CONNECTIONS]
 
 
+Box = tuple[int, int, int, int]  # x0, y0, x1, y1 (end exclusive)
+
+
+def find_content_box(brightest, threshold: float, min_fraction: float) -> Box | None:
+    """Where the real picture is inside black padding, or None if there is none.
+
+    ``brightest`` is a greyscale image holding, per pixel, the brightest value
+    seen over a few frames. Rows and columns whose average stays below
+    ``threshold`` are padding. Returns None when nothing should be cropped,
+    including when the result would be implausibly small (a very dark room).
+    """
+    h, w = brightest.shape[:2]
+    cols = [i for i, v in enumerate(brightest.mean(axis=0)) if v >= threshold]
+    rows = [i for i, v in enumerate(brightest.mean(axis=1)) if v >= threshold]
+    if not cols or not rows:
+        return None
+    box = (cols[0], rows[0], cols[-1] + 1, rows[-1] + 1)
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    if bw < w * min_fraction or bh < h * min_fraction:
+        return None
+    if (bw, bh) == (w, h):
+        return None
+    return box
+
+
 class HandTracker:
     """Owns the webcam and the HandLandmarker. Use as a context manager."""
 
@@ -196,6 +221,10 @@ class HandTracker:
         self._config = config
         self._last_ts = -1
         self._t0 = time.monotonic()
+        # Black-border detection: brightest value per pixel over the first frames.
+        self._probe_left = config.border_probe_frames if config.crop_black_borders else 0
+        self._brightest = None
+        self._crop: Box | None = None
         self.connections = _hand_connections()
 
         self._cap = cv2.VideoCapture(config.camera_index)
@@ -248,6 +277,7 @@ class HandTracker:
             raise CameraError("camera stopped delivering frames")
 
         frame = cv2.flip(frame, 1)  # mirror so on-screen motion matches the hand
+        frame = self._remove_black_borders(frame)
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
         result = self._landmarker.detect_for_video(image, self._timestamp_ms())
@@ -258,6 +288,23 @@ class HandTracker:
             score = float(cats[0].score) if cats else 0.0
             hands.append(Hand(tuple((float(p.x), float(p.y)) for p in lms), label, score))
         return TrackedFrame(frame, hands)
+
+    def _remove_black_borders(self, frame):
+        """Crop the webcam's black padding, so landmarks span the real picture."""
+        cv2 = self._cv2
+        if self._probe_left > 0:
+            grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            self._brightest = grey if self._brightest is None else cv2.max(self._brightest, grey)
+            self._probe_left -= 1
+            if self._probe_left == 0:
+                cfg = self._config
+                self._crop = find_content_box(self._brightest, cfg.border_threshold,
+                                              cfg.border_min_fraction)
+                self._brightest = None  # nothing from the camera is kept
+        if self._crop is None:
+            return frame
+        x0, y0, x1, y1 = self._crop
+        return frame[y0:y1, x0:x1].copy()  # contiguous, as MediaPipe needs
 
     def close(self) -> None:
         try:

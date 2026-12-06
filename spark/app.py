@@ -65,6 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-preview", action="store_true", help="hide the preview window (for screen sharing)")
     p.add_argument("--full-preview", action="store_true",
                    help="show a normal preview window instead of the small always-on-top one")
+    p.add_argument("--no-crop", action="store_true",
+                   help="keep the camera's black borders instead of cropping them away")
     p.add_argument("--corner", choices=CORNERS,
                    help="screen corner of the mini preview (default bottom-right; press C to cycle)")
     p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
@@ -105,6 +107,8 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["show_preview"] = False
     if args.full_preview:
         changes["preview_mode"] = "full"
+    if args.no_crop:
+        changes["crop_black_borders"] = False
     if args.corner is not None:
         changes["mini_corner"] = args.corner
     if args.min_cutoff is not None:
@@ -407,6 +411,7 @@ def _loop(config: Config, tracker, controller: Controller,
     recognizer = GestureRecognizer(config)
     fps = _FPS(config.fps_smoothing)
     window_open = False
+    shown_size: tuple[int, int] | None = None
     corner = config.mini_corner
 
     while True:
@@ -442,6 +447,13 @@ def _loop(config: Config, tracker, controller: Controller,
             h, w = frame.image.shape[:2]
             _open_preview(cv2, config, screen, (w, h), corner)
             window_open = True
+        elif compact and frame.image.shape[:2] != shown_size:
+            # The picture changed shape (black borders were just cropped):
+            # put the resized window back in its corner.
+            h, w = frame.image.shape[:2]
+            x, y, _, _ = mini_window_rect(screen, (w, h), config, corner)
+            cv2.moveWindow(WINDOW, x, y)
+        shown_size = frame.image.shape[:2]
         cv2.imshow(WINDOW, image)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q"), 27):
