@@ -28,6 +28,16 @@ class Config:
     frame_height: int = 480
     #: Consecutive failed reads before we give up on the camera.
     max_failed_reads: int = 30
+    #: Some webcams pad the picture with black bars. Crop them away so the
+    #: active box (and so the whole screen) covers the real camera picture.
+    crop_black_borders: bool = True
+    #: Frames watched at start-up to find the bars (the brightest value seen
+    #: per pixel is used, so a dark first frame does not fool it).
+    border_probe_frames: int = 15
+    #: A row/column whose average brightness (0-255) stays below this is a bar.
+    border_threshold: float = 12.0
+    #: Never crop to less than this fraction of the width or height.
+    border_min_fraction: float = 0.4
 
     # --- Hand tracker ---------------------------------------------------
     #: Track two hands so we can *detect* a second hand and refuse input (S3).
@@ -156,6 +166,10 @@ class Config:
         int_range("frame_width", 160, 3840)
         int_range("frame_height", 120, 2160)
         int_range("max_failed_reads", 1, 1000)
+        check(isinstance(self.crop_black_borders, bool), "crop_black_borders must be true or false")
+        int_range("border_probe_frames", 1, 300)
+        in_range("border_threshold", 0.0, 255.0)
+        in_range("border_min_fraction", 0.0, 1.0, lo_open=True)
         int_range("num_hands", 2, 4)
         for name in ("min_detection_confidence", "min_presence_confidence", "min_tracking_confidence"):
             in_range(name, 0.0, 1.0, lo_open=True)
