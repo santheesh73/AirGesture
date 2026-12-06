@@ -88,7 +88,7 @@ class Config:
     box_match_screen: bool = True
     #: What the cursor follows: "tip" (index fingertip) or "knuckle" (index
     #: knuckle, steadier when pinching to click).
-    pointer: str = "tip"
+    pointer: str = "knuckle"
     #: Keep our own moves this many pixels inside the screen edges so we never
     #: trip the PyAutoGUI corner fail-safe ourselves.
     edge_margin_px: int = 1
