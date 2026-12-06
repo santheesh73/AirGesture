@@ -1,6 +1,6 @@
-# CLAUDE.md — Naniksa
+# CLAUDE.md — Spark
 
-Naniksa lets a person control their laptop with one hand in front of the
+Spark lets a person control their laptop with one hand in front of the
 built-in webcam: move, left click, drag and drop, right click, scroll and
 system volume. Everything runs **locally**: no server, no accounts, no
 telemetry, and camera frames are never saved or sent anywhere.
@@ -31,8 +31,8 @@ Non-goals (v1): typing, two-hand gestures, custom gestures, background service, 
 ## Structure
 
 ```
-naniksa/
-  __main__.py      python -m naniksa
+spark/
+  __main__.py      python -m spark
   app.py           main loop, CLI, preview overlay
   hand_tracker.py  model download + integrity, HandLandmarker wrapper, select_hand()
   gestures.py      pure: landmarks -> Gesture, Debouncer, GestureRecognizer
@@ -98,7 +98,7 @@ S14 bounded deps, pip-audit + bandit clean, every `# nosec` justified on the sam
 
 - Python 3.10+, `from __future__ import annotations`, type hints on public functions.
 - Small functions; comments explain *why*.
-- User-facing messages are prefixed `[naniksa]`; errors go to stderr.
+- User-facing messages are prefixed `[spark]`; errors go to stderr.
 - Exit codes: 0 normal, 1 camera error, 2 configuration / model error.
 - Tests never use a camera: `make_hand()` builds synthetic landmarks, `FakeClock` replays time.
 
@@ -106,8 +106,8 @@ S14 bounded deps, pip-audit + bandit clean, every `# nosec` justified on the sam
 
 ```bash
 python -m pytest -q
-python -m pyflakes naniksa tests
-bandit -q -r naniksa
+python -m pyflakes spark tests
+bandit -q -r spark
 pip-audit -r requirements.txt
 ```
 

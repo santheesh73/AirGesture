@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import dataclasses
 
-from naniksa.actions import Actuator, DryRunActuator
-from naniksa.config import Config
-from naniksa.controller import Controller, State, map_to_screen
-from naniksa.gestures import Gesture
+from spark.actions import Actuator, DryRunActuator
+from spark.config import Config
+from spark.controller import Controller, State, map_to_screen
+from spark.gestures import Gesture
 from tests.conftest import FakeClock
 
 G = Gesture
@@ -213,7 +213,7 @@ def test_palm_hold_toggles_lock(clock):
 
 def test_full_pipeline_synthetic_hand_click_and_drag(clock):
     """Landmarks -> recognizer (hysteresis + debounce) -> controller -> actuator."""
-    from naniksa.gestures import ANCHOR, GestureRecognizer
+    from spark.gestures import ANCHOR, GestureRecognizer
     from tests.conftest import make_hand
 
     ctrl, act = make(clock)

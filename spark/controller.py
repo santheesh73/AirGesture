@@ -19,12 +19,12 @@ import time
 from enum import Enum
 from typing import Callable
 
-from naniksa.actions import Actuator
-from naniksa.bindings import Action, parse_action
-from naniksa.config import Config
-from naniksa.filters import OneEuroFilter
-from naniksa.gestures import Gesture
-from naniksa.security import RateLimiter
+from spark.actions import Actuator
+from spark.bindings import Action, parse_action
+from spark.config import Config
+from spark.filters import OneEuroFilter
+from spark.gestures import Gesture
+from spark.security import RateLimiter
 
 Point = tuple[float, float]
 

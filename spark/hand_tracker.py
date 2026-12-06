@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-from naniksa.config import Config
+from spark.config import Config
 
 Point = tuple[float, float]
 
@@ -30,7 +30,7 @@ class ModelError(RuntimeError):
 
 
 def _info(msg: str) -> None:
-    print(f"[naniksa] {msg}", file=sys.stderr)
+    print(f"[spark] {msg}", file=sys.stderr)
 
 
 # ------------------------------------------------------------ model download
@@ -131,7 +131,7 @@ def ensure_model(config: Config, opener: Opener | None = None) -> Path:
     digest = sha256_file(path)
     fix = (
         f"If you did not change it, the file may have been tampered with. To re-download, "
-        f"delete {path} and {pin} and run Naniksa again (online). "
+        f"delete {path} and {pin} and run Spark again (online). "
         "If you trust this file, pass its hash with --model-sha256."
     )
     if config.model_sha256:

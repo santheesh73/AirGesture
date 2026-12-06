@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from naniksa.app import build_parser, config_from_args
-from naniksa.config import Config
+from spark.app import build_parser, config_from_args
+from spark.config import Config
 
 
 def test_defaults_match_spec():
@@ -26,8 +26,8 @@ def test_cli_overrides():
 def test_overlay_draws_without_camera():
     import numpy as np
 
-    from naniksa.app import OverlayInfo, draw_overlay
-    from naniksa.hand_tracker import Hand
+    from spark.app import OverlayInfo, draw_overlay
+    from spark.hand_tracker import Hand
 
     frame = np.zeros((480, 640, 3), np.uint8)
     hand = Hand(tuple((0.5, 0.5) for _ in range(21)), "Right", 0.9)

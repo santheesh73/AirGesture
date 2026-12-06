@@ -12,13 +12,13 @@ import sys
 import numpy as np
 import pytest
 
-from naniksa import app
-from naniksa.actions import DryRunActuator
-from naniksa.config import Config
-from naniksa.controller import Controller, State
-from naniksa.gestures import Gesture
-from naniksa.hand_tracker import Hand, ModelError, TrackedFrame, ensure_model, pin_path, select_hand
-from naniksa.security import AuditLogActuator, NetworkDisabledError, RateLimiter, disable_network
+from spark import app
+from spark.actions import DryRunActuator
+from spark.config import Config
+from spark.controller import Controller, State
+from spark.gestures import Gesture
+from spark.hand_tracker import Hand, ModelError, TrackedFrame, ensure_model, pin_path, select_hand
+from spark.security import AuditLogActuator, NetworkDisabledError, RateLimiter, disable_network
 from tests.conftest import FakeClock, make_hand
 
 G = Gesture
@@ -295,7 +295,7 @@ def test_redirect_to_http_refused_and_partial_removed(tmp_path):
 
 
 def test_https_only_redirect_handler():
-    from naniksa.hand_tracker import _HttpsOnlyRedirect
+    from spark.hand_tracker import _HttpsOnlyRedirect
 
     with pytest.raises(ModelError):
         _HttpsOnlyRedirect().redirect_request(None, None, 302, "Found", {}, "http://evil.test/")
@@ -364,7 +364,7 @@ def test_config_validation_rejects_bad_values():
 def test_bad_cli_values_exit_2(capsys):
     assert app.main(["--min-cutoff", "-1", "--auto-lock", "-5", "--model-sha256", "zz"]) == 2
     err = capsys.readouterr().err
-    assert err.count("[naniksa] config error:") == 3
+    assert err.count("[spark] config error:") == 3
 
 
 # ------------------------------------------------------------- S12 audit
@@ -478,7 +478,7 @@ def test_app_model_error_exits_2(tmp_path, capsys):
 
     cfg = dataclasses.replace(Config(), show_preview=False)
     assert app.run(cfg, model_resolver=bad, actuator=DryRunActuator()) == 2
-    assert "[naniksa] model error: tampered" in capsys.readouterr().err
+    assert "[spark] model error: tampered" in capsys.readouterr().err
 
 
 def test_app_offline_blocks_network(tmp_path, monkeypatch):
