@@ -15,6 +15,8 @@ action bound to it in ``config.bindings`` (see bindings.py).
 """
 from __future__ import annotations
 
+import dataclasses
+
 import time
 from enum import Enum
 from typing import Callable
@@ -51,6 +53,33 @@ def map_to_screen(
     x = min(max(nx * (w - 1), m), w - 1 - m)
     y = min(max(ny * (h - 1), m), h - 1 - m)
     return x, y
+
+
+def fit_box_to_screen(config: Config, frame: tuple[int, int], screen: tuple[int, int]) -> Config:
+    """Return ``config`` with the active box shaped like the screen.
+
+    Keeps the box's centre and width, and sets the height so that, in camera
+    pixels, the box has the screen's aspect ratio. If that is taller than the
+    picture, the box is narrowed instead. It is shifted, never cut, to stay
+    inside the picture.
+    """
+    fw, fh = frame
+    sw, sh = screen
+    if not config.box_match_screen or min(fw, fh, sw, sh) <= 0:
+        return config
+    cx = (config.box_x_min + config.box_x_max) / 2
+    cy = (config.box_y_min + config.box_y_max) / 2
+    bw = config.box_x_max - config.box_x_min
+    bh = bw * (fw / fh) * (sh / sw)  # normalised height giving the screen's ratio
+    if bh > 1.0:
+        bw, bh = bw / bh, 1.0
+    cx = min(max(cx, bw / 2), 1 - bw / 2)
+    cy = min(max(cy, bh / 2), 1 - bh / 2)
+    return dataclasses.replace(
+        config,
+        box_x_min=cx - bw / 2, box_x_max=cx + bw / 2,
+        box_y_min=cy - bh / 2, box_y_max=cy + bh / 2,
+    )
 
 
 class Controller:
