@@ -84,6 +84,9 @@ class Config:
     #: Reshape the box to the screen's proportions (same centre and width), so
     #: moving your hand 1 cm sideways or up moves the cursor equally far.
     box_match_screen: bool = True
+    #: What the cursor follows: "tip" (index fingertip) or "knuckle" (index
+    #: knuckle, steadier when pinching to click).
+    pointer: str = "tip"
     #: Keep our own moves this many pixels inside the screen edges so we never
     #: trip the PyAutoGUI corner fail-safe ourselves.
     edge_margin_px: int = 1
@@ -206,6 +209,8 @@ class Config:
         if all(is_num(getattr(self, n)) for n in ("box_x_min", "box_x_max", "box_y_min", "box_y_max")):
             check(self.box_x_min < self.box_x_max, "box_x_min must be smaller than box_x_max")
             check(self.box_y_min < self.box_y_max, "box_y_min must be smaller than box_y_max")
+        check(self.pointer in ("tip", "knuckle"),
+              f"pointer must be tip or knuckle (got {self.pointer!r})")
         check(isinstance(self.box_match_screen, bool), "box_match_screen must be true or false")
         int_range("edge_margin_px", 1, 100)
 

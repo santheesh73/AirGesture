@@ -22,7 +22,7 @@ from spark import bindings as binding_rules
 from spark.bindings import BindingError
 from spark.config import CORNERS, Config
 from spark.controller import Controller, State, fit_box_to_screen
-from spark.gestures import ANCHOR, Gesture, GestureRecognizer
+from spark.gestures import POINTERS, Gesture, GestureRecognizer
 from spark.hand_tracker import (
     CameraError,
     Hand,
@@ -67,6 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="show a normal preview window instead of the small always-on-top one")
     p.add_argument("--no-crop", action="store_true",
                    help="keep the camera's black borders instead of cropping them away")
+    p.add_argument("--pointer", choices=("tip", "knuckle"),
+                   help="what the cursor follows: index fingertip (default) or knuckle (steadier clicks)")
     p.add_argument("--box-shift", type=float, metavar="F",
                    help="move the grey box down (positive) or up (negative) by this "
                         "fraction of the picture height, e.g. 0.05")
@@ -110,6 +112,8 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["show_preview"] = False
     if args.full_preview:
         changes["preview_mode"] = "full"
+    if args.pointer is not None:
+        changes["pointer"] = args.pointer
     if args.box_shift is not None:
         changes["box_y_min"] = cfg.box_y_min + args.box_shift
         changes["box_y_max"] = cfg.box_y_max + args.box_shift
@@ -247,7 +251,7 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact:
         for pt in pts:
             cv2.circle(frame, pt, 3, _WHITE, -1)
         if hand is info.selected:
-            cv2.circle(frame, pts[ANCHOR], 9, _ORANGE, 2)  # the pointer anchor
+            cv2.circle(frame, pts[POINTERS[config.pointer]], 9, _ORANGE, 2)  # what the cursor follows
 
     if not compact:  # the mini preview's bar is added above the image instead
         _draw_full_bar(cv2, frame, info, w)
@@ -431,7 +435,7 @@ def _loop(config: Config, tracker, controller: Controller,
         hand, reason = select_hand(frame.hands, config.allowed_hand)
         if hand is not None:
             gesture = recognizer.update(hand.landmarks, frame.aspect)
-            controller.update(gesture, hand.landmarks[ANCHOR])
+            controller.update(gesture, hand.landmarks[POINTERS[config.pointer]])
         else:
             # No hand, a disallowed hand or two hands (S3): nothing may act.
             controller.update(None, None)
