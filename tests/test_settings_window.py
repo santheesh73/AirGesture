@@ -48,3 +48,67 @@ def test_spark_loads_the_saved_settings_at_start(tmp_path):
     save(other, {"ROCK": "double_click"})
     cfg = config_from_args(build_parser().parse_args(["--gestures", str(other)]), saved_gestures=path)
     assert cfg.bindings["ROCK"] == "double_click"
+
+
+# ------------------------------------------------ button and live reload
+def test_settings_button_sits_inside_the_mini_bar():
+    import numpy as np
+
+    from spark.app import _MINI_BAR_H, OverlayInfo, add_compact_bar, settings_button_rect
+
+    x0, y0, x1, y1 = settings_button_rect(400)
+    assert 0 < x0 < x1 <= 400 and 0 <= y0 < y1 <= _MINI_BAR_H
+    out = add_compact_bar(np.zeros((300, 400, 3), np.uint8), OverlayInfo(30.0, [], None, "ok"))
+    assert out[y0 + 2, x0 + 2].any()  # the button is drawn
+
+
+def test_saved_settings_are_picked_up_while_running(tmp_path):
+    from spark.actions import DryRunActuator
+    from spark.app import _BindingsWatcher
+    from spark.config import Config
+    from spark.controller import Controller
+    from spark.gestures import Gesture
+
+    path = tmp_path / "gestures.json"
+    save(path, {"ROCK": "none"})
+    ctrl = Controller(Config(), DryRunActuator())
+    watcher = _BindingsWatcher(path, 1.0)
+    watcher.poll(0.0, ctrl)
+    assert ctrl.actions[Gesture.ROCK].kind == "none"
+
+    save(path, {"ROCK": "hotkey:alt+tab"})
+    import os
+    os.utime(path, (1, 1))  # make sure the modification time changes
+    watcher.poll(0.5, ctrl)  # too soon: not checked yet
+    assert ctrl.actions[Gesture.ROCK].kind == "none"
+    watcher.poll(1.5, ctrl)
+    assert str(ctrl.actions[Gesture.ROCK]) == "hotkey:alt+tab"
+
+
+def test_a_broken_save_keeps_the_old_bindings(tmp_path):
+    from spark.actions import DryRunActuator
+    from spark.app import _BindingsWatcher
+    from spark.config import Config
+    from spark.controller import Controller
+    from spark.gestures import Gesture
+
+    path = tmp_path / "gestures.json"
+    save(path, {"ROCK": "double_click"})
+    ctrl = Controller(Config(), DryRunActuator())
+    watcher = _BindingsWatcher(path, 0.1)
+    path.write_text('{"ROCK": "hotkey:ctrl+notakey"}')
+    import os
+    os.utime(path, (2, 2))
+    watcher.poll(1.0, ctrl)
+    assert ctrl.actions[Gesture.ROCK].kind != "hotkey"
+
+
+def test_settings_window_is_not_opened_twice():
+    from spark.app import open_settings
+
+    class Running:
+        def poll(self):
+            return None  # still open
+
+    proc = Running()
+    assert open_settings(None, proc) is proc
