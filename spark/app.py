@@ -20,7 +20,7 @@ from spark.actions import (
 )
 from spark import bindings as binding_rules
 from spark.bindings import BindingError
-from spark.config import CORNERS, Config
+from spark.config import CORNERS, DEFAULT_GESTURES_FILE, Config
 from spark.controller import Controller, State, fit_box_to_screen
 from spark.gestures import POINTERS, Gesture, GestureRecognizer
 from spark.hand_tracker import (
@@ -82,6 +82,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help='JSON file of bindings, e.g. {"ROCK": "hotkey:ctrl+c", "PINKY": "double_click"}')
     cus.add_argument("--bind", action="append", default=[], metavar="GESTURE=ACTION",
                      help="bind one gesture (repeatable; overrides --gestures), e.g. --bind ROCK=hotkey:alt+tab")
+    cus.add_argument("--settings", action="store_true",
+                     help="open the settings window to customise gestures (saved to gestures.json)")
     cus.add_argument("--list-gestures", action="store_true",
                      help="show the gesture bindings and allowed actions, then exit")
 
@@ -101,8 +103,11 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Config:
+def config_from_args(args: argparse.Namespace, base: Config | None = None,
+                     saved_gestures: Path | None = DEFAULT_GESTURES_FILE) -> Config:
     cfg = base or Config()
+    if args.gestures is None and saved_gestures is not None and saved_gestures.exists():
+        args.gestures = saved_gestures  # what the settings window saved
     changes: dict[str, object] = {}
     if args.camera is not None:
         changes["camera_index"] = args.camera
@@ -487,6 +492,11 @@ def _loop(config: Config, tracker, controller: Controller,
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.settings:
+        # Before loading the config: a broken gestures.json must not block fixing it.
+        from spark.settings_window import open_window
+
+        return open_window(args.gestures or DEFAULT_GESTURES_FILE)
     try:
         config = config_from_args(args)
     except BindingError as exc:
