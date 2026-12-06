@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from naniksa.actions import Actuator
+from spark.actions import Actuator
 
 
 class RateLimiter:
