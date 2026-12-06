@@ -1,4 +1,4 @@
-# Naniksa
+# Spark
 
 Control your computer with **one hand and your built-in webcam**: move the
 cursor, click, drag and drop, right click, scroll and change the volume.
@@ -98,20 +98,20 @@ python -m pip install -r requirements.txt
 ## 3. Run
 
 ```bash
-python -m naniksa
+python -m spark
 ```
 
-On the first run Naniksa downloads the hand model (about 7.5 MB) into
+On the first run Spark downloads the hand model (about 7.5 MB) into
 `models/` and pins its SHA-256 hash. Every later start verifies the model
 against that hash.
 
-Naniksa starts **LOCKED**. Hold an **open palm** towards the camera for
+Spark starts **LOCKED**. Hold an **open palm** towards the camera for
 **1 second** to unlock. The progress bar under the status bar shows the hold.
 
 Try it safely first, without moving the real mouse:
 
 ```bash
-python -m naniksa --dry-run
+python -m spark --dry-run
 ```
 
 ### Stopping
@@ -119,7 +119,7 @@ python -m naniksa --dry-run
 - Press `Q` or `Esc` in the preview window, or close the window.
 - Press `Ctrl+C` in the terminal.
 - **Emergency stop:** slam the real mouse into any screen corner. PyAutoGUI's
-  fail-safe stops Naniksa immediately, and a held button is released.
+  fail-safe stops Spark immediately, and a held button is released.
 
 ## 4. Gestures
 
@@ -187,19 +187,19 @@ Put your bindings in a JSON file (see [`gestures.example.json`](gestures.example
 ```
 
 ```bash
-python -m naniksa --gestures my-gestures.json
+python -m spark --gestures my-gestures.json
 ```
 
 Or bind gestures on the command line; `--bind` overrides the file:
 
 ```bash
-python -m naniksa --bind ROCK=hotkey:ctrl+c --bind PINKY=double_click
+python -m spark --bind ROCK=hotkey:ctrl+c --bind PINKY=double_click
 ```
 
 Check what is active without starting the camera:
 
 ```bash
-python -m naniksa --gestures my-gestures.json --list-gestures
+python -m spark --gestures my-gestures.json --list-gestures
 ```
 
 How bindings behave:
@@ -207,7 +207,7 @@ How bindings behave:
 - The same pose has a 0.6 s cooldown between firings.
 - Shortcuts are capped at 2 per second, and clicks (including the two of a
   double click) at 4 per second.
-- Nothing fires while Naniksa is locked.
+- Nothing fires while Spark is locked.
 - With `--audit-log`, every shortcut is logged by its key names.
 - **Bind only shortcuts you'd be happy for anyone in front of your unlocked
   camera to trigger.**
@@ -241,7 +241,7 @@ Exit codes:
 | `1` | Camera error |
 | `2` | Configuration, model or integrity error |
 
-Every message starts with `[naniksa]`, and errors go to stderr.
+Every message starts with `[spark]`, and errors go to stderr.
 
 ## 6. Tuning tips
 
@@ -258,21 +258,21 @@ Every message starts with `[naniksa]`, and errors go to stderr.
 - **Low FPS:** close other apps that use the camera, add light (dark scenes
   lower the camera's frame rate), and use `--no-preview`.
 - Every threshold (pinch distances, hold times, box, rate limits) lives in
-  [`naniksa/config.py`](naniksa/config.py) and is range-checked at startup.
+  [`spark/config.py`](spark/config.py) and is range-checked at startup.
 
 ## 7. Platform notes
 
 ### macOS permissions
 
 macOS asks for two permissions the first time. Grant them to the app you
-start Naniksa from, such as Terminal or iTerm, not to Python:
+start Spark from, such as Terminal or iTerm, not to Python:
 
 1. **Camera**: System Settings → Privacy & Security → Camera.
 2. **Accessibility**, so the app can move the mouse: System Settings →
    Privacy & Security → Accessibility.
 
 Restart the terminal after granting them. **Revoke both when you stop using
-Naniksa**: they apply to everything run from that terminal.
+Spark**: they apply to everything run from that terminal.
 
 ### Windows
 
@@ -283,14 +283,14 @@ Naniksa**: they apply to everything run from that terminal.
 
 ### Linux
 
-- X11 only (see Requirements). Naniksa warns when it detects Wayland.
+- X11 only (see Requirements). Spark warns when it detects Wayland.
 - Volume uses the XF86 audio keys. If your desktop does not handle them,
-  Naniksa warns once and carries on without volume control.
+  Spark warns once and carries on without volume control.
 
 ## 8. Architecture
 
 ```
-            ┌──────────────────────── naniksa/app.py (main loop, CLI, preview) ───────────────────────┐
+            ┌──────────────────────── spark/app.py (main loop, CLI, preview) ───────────────────────┐
  webcam ──► │ hand_tracker.py           gestures.py               controller.py            actions.py │ ──► mouse /
             │ capture → mirror →        classify (pinch first,    state machine            PyAutoGUI   │     volume
             │ HandLandmarker (VIDEO) →  hysteresis) → Debouncer → LOCKED/ACTIVE/            or DryRun    │
@@ -323,11 +323,11 @@ python -m pytest -q
 ```
 
 ```bash
-python -m pyflakes naniksa tests
+python -m pyflakes spark tests
 ```
 
 ```bash
-bandit -q -r naniksa
+bandit -q -r spark
 ```
 
 ```bash
@@ -363,11 +363,11 @@ Run `pip-audit -r requirements.lock` after every lock refresh.
 Run these checks once after installing. They match the camera checkpoints of
 the build plan.
 
-1. **Tracking:** `python -m naniksa --dry-run`. Your hand skeleton appears,
+1. **Tracking:** `python -m spark --dry-run`. Your hand skeleton appears,
    and the FPS reads 20 or more.
 2. **Gestures:** in the same run, check that the status bar shows MOVE,
    LEFT_PINCH, RIGHT_PINCH, SCROLL, VOLUME, OPEN_PALM and FIST for each pose.
-3. **Cursor:** `python -m naniksa`. Unlock with an open palm, then hover over
+3. **Cursor:** `python -m spark`. Unlock with an open palm, then hover over
    an icon. The cursor should stay steady.
 4. **Actions:** open a folder (pinch twice quickly), drag a file (pinch and
    hold), scroll a web page, right-click the desktop, change the volume.

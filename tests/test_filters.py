@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import random
 
-from naniksa.config import Config
-from naniksa.filters import OneEuroFilter
+from spark.config import Config
+from spark.filters import OneEuroFilter
 
 CFG = Config()
 

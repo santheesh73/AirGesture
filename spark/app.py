@@ -10,20 +10,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-from naniksa import __version__
-from naniksa.actions import (
+from spark import __version__
+from spark.actions import (
     Actuator,
     ActuatorUnavailable,
     DryRunActuator,
     EmergencyStop,
     PyAutoGUIActuator,
 )
-from naniksa import bindings as binding_rules
-from naniksa.bindings import BindingError
-from naniksa.config import Config
-from naniksa.controller import Controller, State
-from naniksa.gestures import ANCHOR, Gesture, GestureRecognizer
-from naniksa.hand_tracker import (
+from spark import bindings as binding_rules
+from spark.bindings import BindingError
+from spark.config import Config
+from spark.controller import Controller, State
+from spark.gestures import ANCHOR, Gesture, GestureRecognizer
+from spark.hand_tracker import (
     CameraError,
     Hand,
     HandTracker,
@@ -31,13 +31,13 @@ from naniksa.hand_tracker import (
     ensure_model,
     select_hand,
 )
-from naniksa.security import AuditLogActuator, disable_network
+from spark.security import AuditLogActuator, disable_network
 
 EXIT_OK = 0
 EXIT_CAMERA = 1
 EXIT_CONFIG = 2
 
-WINDOW = "Naniksa"
+WINDOW = "Spark"
 
 # Preview colours (BGR) and layout. Purely cosmetic, so they live here, not in Config.
 _GREEN = (80, 200, 80)
@@ -49,16 +49,16 @@ _BAR_H = 34
 
 
 def _err(msg: str) -> None:
-    print(f"[naniksa] {msg}", file=sys.stderr)
+    print(f"[spark] {msg}", file=sys.stderr)
 
 
 # --------------------------------------------------------------------------- CLI
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="naniksa",
+        prog="spark",
         description="Control your computer with one hand and your webcam. Runs fully locally.",
     )
-    p.add_argument("--version", action="version", version=f"naniksa {__version__}")
+    p.add_argument("--version", action="version", version=f"spark {__version__}")
     p.add_argument("--camera", type=int, metavar="N", help="camera index (default 0)")
     p.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
     p.add_argument("--no-preview", action="store_true", help="hide the preview window (for screen sharing)")
@@ -232,7 +232,7 @@ def run(
     model_resolver: Callable[[Config], Path] = ensure_model,
     clock: Callable[[], float] = time.monotonic,
 ) -> int:
-    """Run Naniksa until the user quits. Returns the process exit code."""
+    """Run Spark until the user quits. Returns the process exit code."""
     if config.offline:
         disable_network()  # S9: from here on no socket can connect
 

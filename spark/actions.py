@@ -35,7 +35,7 @@ class Actuator(Protocol):
 
 
 def _warn(msg: str) -> None:
-    print(f"[naniksa] warning: {msg}", file=sys.stderr)
+    print(f"[spark] warning: {msg}", file=sys.stderr)
 
 
 class PyAutoGUIActuator:
@@ -141,7 +141,7 @@ class DryRunActuator:
         self.calls.append(call)
         # Moves are far too frequent to print; everything else is useful feedback.
         if self.echo and call[0] != "move_to":
-            print("[naniksa] dry-run:", " ".join(str(c) for c in call))
+            print("[spark] dry-run:", " ".join(str(c) for c in call))
 
     def screen_size(self) -> tuple[int, int]:
         return self.size

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Sequence
 
-from naniksa.config import Config
+from spark.config import Config
 
 Point = tuple[float, float]
 

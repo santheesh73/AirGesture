@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from naniksa.config import Config
-from naniksa.gestures import Debouncer, Gesture, GestureRecognizer, classify, measure
+from spark.config import Config
+from spark.gestures import Debouncer, Gesture, GestureRecognizer, classify, measure
 from tests.conftest import make_hand
 
 CFG = Config()
