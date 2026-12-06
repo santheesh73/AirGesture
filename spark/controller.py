@@ -19,7 +19,7 @@ import dataclasses
 
 import time
 from enum import Enum
-from typing import Callable
+from typing import Callable, Mapping
 
 from spark.actions import Actuator
 from spark.bindings import Action, parse_action
@@ -150,6 +150,11 @@ class Controller:
         return min(1.0, held / self.config.palm_hold_s)
 
     # ----------------------------------------------------------- per frame
+    def set_bindings(self, bindings: Mapping[str, str]) -> None:
+        """Use new gesture bindings from now on (validated by the caller)."""
+        self.config = dataclasses.replace(self.config, bindings=dict(bindings))
+        self.actions = {Gesture[name]: parse_action(action) for name, action in bindings.items()}
+
     def update(self, gesture: Gesture | None, anchor: Point | None) -> None:
         """Advance one frame. ``gesture=None`` means no usable hand this frame."""
         now = self.clock()

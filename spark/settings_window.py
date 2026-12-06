@@ -143,7 +143,7 @@ def open_window(path: Path) -> int:
         except OSError as exc:
             messagebox.showerror("Spark", f"Could not save {path}:\n{exc}", parent=root)
             return
-        messagebox.showinfo("Spark", "Saved. Restart Spark to use the new gestures.", parent=root)
+        messagebox.showinfo("Spark", "Saved. A running Spark switches to the new gestures within a second.", parent=root)
 
     buttons = ttk.Frame(frame)
     buttons.grid(row=n + 1, column=0, columnspan=4, sticky="e", pady=(14, 0))
