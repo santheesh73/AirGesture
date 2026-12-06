@@ -132,7 +132,13 @@ messages). To start Spark with Windows, copy the shortcut into the folder that
 
 By default the preview is a small window that stays **on top of other
 applications** in the bottom-right corner, so you can work in any app while
-seeing the camera. Drag it by its title bar to move it. For a normal-size
+seeing the camera. To move it:
+
+- **Drag** it by its title bar to any spot.
+- Press **C** while the preview is selected to jump it to the next corner
+  (bottom-right → bottom-left → top-left → top-right).
+- Choose the starting corner with `--corner`, for example `--corner top-left`.
+ For a normal-size
 window use `--full-preview`.
 
 ### Stopping

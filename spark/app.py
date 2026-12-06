@@ -20,7 +20,7 @@ from spark.actions import (
 )
 from spark import bindings as binding_rules
 from spark.bindings import BindingError
-from spark.config import Config
+from spark.config import CORNERS, Config
 from spark.controller import Controller, State
 from spark.gestures import ANCHOR, Gesture, GestureRecognizer
 from spark.hand_tracker import (
@@ -65,6 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-preview", action="store_true", help="hide the preview window (for screen sharing)")
     p.add_argument("--full-preview", action="store_true",
                    help="show a normal preview window instead of the small always-on-top one")
+    p.add_argument("--corner", choices=CORNERS,
+                   help="screen corner of the mini preview (default bottom-right; press C to cycle)")
     p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
     p.add_argument("--beta", type=float, help="One Euro beta: higher = less lag on fast moves (default 0.01)")
 
@@ -103,6 +105,8 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["show_preview"] = False
     if args.full_preview:
         changes["preview_mode"] = "full"
+    if args.corner is not None:
+        changes["mini_corner"] = args.corner
     if args.min_cutoff is not None:
         changes["min_cutoff"] = args.min_cutoff
     if args.beta is not None:
@@ -348,26 +352,34 @@ def run(
 
 
 def mini_window_rect(screen: tuple[int, int], frame: tuple[int, int],
-                     config: Config) -> tuple[int, int, int, int]:
-    """(x, y, width, height) of the mini preview in the bottom-right corner.
+                     config: Config, corner: str | None = None) -> tuple[int, int, int, int]:
+    """(x, y, width, height) of the mini preview in a screen corner.
 
     Keeps the camera's aspect ratio and never places the window off-screen.
+    The bottom gap is larger to leave room for the Windows taskbar.
     """
+    corner = corner or config.mini_corner
     sw, sh = screen
     fw, fh = frame
     w = min(config.mini_width_px, sw)
     h = max(1, round(w * fh / fw))
-    x = max(0, sw - w - config.mini_margin_px)
-    y = max(0, sh - h - config.mini_bottom_px)
-    return x, y, w, h
+    x = config.mini_margin_px if corner.endswith("left") else sw - w - config.mini_margin_px
+    y = config.mini_margin_px if corner.startswith("top") else sh - h - config.mini_bottom_px
+    return max(0, x), max(0, y), w, h
 
 
-def _open_preview(cv2, config: Config, screen: tuple[int, int], frame_size: tuple[int, int]) -> None:
+def next_corner(corner: str) -> str:
+    """The corner the C key moves the mini preview to next (clockwise)."""
+    return CORNERS[(CORNERS.index(corner) + 1) % len(CORNERS)]
+
+
+def _open_preview(cv2, config: Config, screen: tuple[int, int], frame_size: tuple[int, int],
+                  corner: str) -> None:
     """Create the preview window; in mini mode make it small and always on top."""
     if config.preview_mode != "mini":
         cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
         return
-    x, y, _, _ = mini_window_rect(screen, frame_size, config)
+    x, y, _, _ = mini_window_rect(screen, frame_size, config, corner)
     # AUTOSIZE: the window is exactly the size of the (already shrunk) image,
     # so Windows display scaling cannot squash or crop it.
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
@@ -388,6 +400,7 @@ def _loop(config: Config, tracker, controller: Controller,
     recognizer = GestureRecognizer(config)
     fps = _FPS(config.fps_smoothing)
     window_open = False
+    corner = config.mini_corner
 
     while True:
         frame = tracker.read()
@@ -418,12 +431,17 @@ def _loop(config: Config, tracker, controller: Controller,
         draw_overlay(image, info, config, tracker.connections, compact=compact)
         if not window_open:
             h, w = frame.image.shape[:2]
-            _open_preview(cv2, config, screen, (w, h))
+            _open_preview(cv2, config, screen, (w, h), corner)
             window_open = True
         cv2.imshow(WINDOW, image)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q"), 27):
             return
+        if compact and key in (ord("c"), ord("C")):
+            corner = next_corner(corner)
+            h, w = frame.image.shape[:2]
+            x, y, _, _ = mini_window_rect(screen, (w, h), config, corner)
+            cv2.moveWindow(WINDOW, x, y)
         if key in (ord("p"), ord("P")):
             controller.lock("key")
         if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
