@@ -156,6 +156,11 @@ Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
 | 🤘 *Rock* | Index + pinky up | Nothing by default; [bind it](#-custom-gestures) |
 
 While you pinch, the cursor **freezes**, so the click lands where you aimed.
+
+**Pointer hold:** rest your finger in one spot for **1 second** and the cursor
+holds still there: the yellow circle fills in and the bar shows `(HOLD)`.
+Trembling or pinching can't nudge it. Move your finger clearly to carry on;
+the cursor glides on from where it was held instead of jumping.
 Press `P` in the preview to lock immediately.
 
 ---

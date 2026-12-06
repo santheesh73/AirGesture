@@ -89,6 +89,17 @@ class Config:
     #: What the cursor follows: "tip" (index fingertip) or "knuckle" (index
     #: knuckle, steadier when pinching to click).
     pointer: str = "tip"
+    #: Pointer hold: when the pointer stays within ``hold_radius`` for this
+    #: long, the cursor stays put (so trembling or pinching cannot nudge it)
+    #: until the hand moves further than ``hold_release``. 0 disables.
+    hold_after_s: float = 1.0
+    #: How still counts as "not moving", as a fraction of the camera picture.
+    hold_radius: float = 0.012
+    #: How far to move to let go of a hold, as a fraction of the picture.
+    hold_release: float = 0.03
+    #: After letting go, the cursor glides from where it was held to your
+    #: finger over about this long, instead of jumping.
+    hold_resume_s: float = 0.25
     #: Keep our own moves this many pixels inside the screen edges so we never
     #: trip the PyAutoGUI corner fail-safe ourselves.
     edge_margin_px: int = 1
@@ -216,6 +227,12 @@ class Config:
         if all(is_num(getattr(self, n)) for n in ("box_x_min", "box_x_max", "box_y_min", "box_y_max")):
             check(self.box_x_min < self.box_x_max, "box_x_min must be smaller than box_x_max")
             check(self.box_y_min < self.box_y_max, "box_y_min must be smaller than box_y_max")
+        in_range("hold_after_s", 0.0, 10.0)
+        in_range("hold_radius", 0.0, 0.2, lo_open=True)
+        in_range("hold_release", 0.0, 0.5, lo_open=True)
+        if is_num(self.hold_radius) and is_num(self.hold_release):
+            check(self.hold_radius < self.hold_release, "hold_radius must be smaller than hold_release")
+        in_range("hold_resume_s", 0.0, 5.0)
         check(self.pointer in ("tip", "knuckle"),
               f"pointer must be tip or knuckle (got {self.pointer!r})")
         check(isinstance(self.box_match_screen, bool), "box_match_screen must be true or false")

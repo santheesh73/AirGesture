@@ -182,6 +182,7 @@ class OverlayInfo:
     state: State = State.LOCKED
     palm_progress: float = 0.0
     action: str = ""  # the custom/bound action of the current gesture, if any
+    held: bool = False  # the pointer is being held still
 
 
 def _state_colour(state: State) -> tuple[int, int, int]:
@@ -189,7 +190,8 @@ def _state_colour(state: State) -> tuple[int, int, int]:
 
 
 def _gesture_label(info: OverlayInfo) -> str:
-    return f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
+    label = f"{info.gesture.name} -> {info.action}" if info.action else info.gesture.name
+    return f"{label} (HOLD)" if info.held else label
 
 
 def _draw_full_bar(cv2, frame, info: OverlayInfo, w: int) -> None:
@@ -270,7 +272,8 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact:
         for pt in pts:
             cv2.circle(frame, pt, 3, _WHITE, -1)
         if hand is info.selected:
-            cv2.circle(frame, pts[POINTERS[config.pointer]], 9, _ORANGE, 2)  # what the cursor follows
+            # What the cursor follows; filled while the pointer is held still.
+            cv2.circle(frame, pts[POINTERS[config.pointer]], 9, _ORANGE, -1 if info.held else 2)
 
     if not compact:  # the mini preview's bar is added above the image instead
         _draw_full_bar(cv2, frame, info, w)
@@ -537,7 +540,8 @@ def _loop(config: Config, tracker, controller: Controller,
         action = controller.actions.get(gesture)
         info = OverlayInfo(rate, frame.hands, hand, reason, gesture,
                            controller.state, controller.palm_progress,
-                           str(action) if action is not None and action.kind != "none" else "")
+                           str(action) if action is not None and action.kind != "none" else "",
+                           controller.pointer_held)
         image = frame.image
         compact = config.preview_mode == "mini"
         if compact:

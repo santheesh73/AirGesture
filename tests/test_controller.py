@@ -260,3 +260,71 @@ def test_box_shape_can_be_turned_off():
 
     cfg = Config(box_match_screen=False)
     assert fit_box_to_screen(cfg, (640, 480), (1920, 1080)) is cfg
+
+
+# ------------------------------------------------------------ pointer hold
+def _hold_setup():
+    from spark.actions import DryRunActuator
+    from spark.config import Config
+    from spark.controller import Controller
+    from tests.conftest import FakeClock
+
+    clock = FakeClock()
+    act = DryRunActuator()
+    ctrl = Controller(Config(start_paused=False), act, clock=clock)
+    return ctrl, act, clock
+
+
+def _moves(act):
+    return [e for e in act.calls if e[0] == "move_to"]
+
+
+def test_pointer_holds_after_resting_one_second_and_ignores_trembling():
+    from spark.gestures import Gesture
+
+    ctrl, act, clock = _hold_setup()
+    for _ in range(40):  # 1.33 s resting at the same spot
+        ctrl.update(Gesture.MOVE, (0.5, 0.5))
+        clock.tick()
+    assert ctrl.pointer_held
+    before = len(_moves(act))
+    for i in range(30):  # small trembling, inside the release distance
+        ctrl.update(Gesture.MOVE, (0.5 + 0.01 * (i % 2), 0.5))
+        clock.tick()
+    assert ctrl.pointer_held and len(_moves(act)) == before
+
+
+def test_a_clear_move_lets_go_and_glides_without_a_jump():
+    from spark.gestures import Gesture
+
+    ctrl, act, clock = _hold_setup()
+    for _ in range(40):
+        ctrl.update(Gesture.MOVE, (0.5, 0.5))
+        clock.tick()
+    held_x = _moves(act)[-1][1]
+    ctrl.update(Gesture.MOVE, (0.56, 0.5))  # a clear move
+    clock.tick()
+    assert not ctrl.pointer_held
+    first_x = _moves(act)[-1][1]
+    assert abs(first_x - held_x) < 40  # continues from the held spot
+    for _ in range(30):
+        ctrl.update(Gesture.MOVE, (0.56, 0.5))
+        clock.tick()
+    assert _moves(act)[-1][1] > held_x + 100  # then reaches the finger
+
+
+def test_moving_hand_never_holds_and_hold_can_be_disabled():
+    import dataclasses
+
+    from spark.gestures import Gesture
+
+    ctrl, act, clock = _hold_setup()
+    for i in range(60):
+        ctrl.update(Gesture.MOVE, (0.3 + i * 0.005, 0.5))
+        clock.tick()
+    assert not ctrl.pointer_held
+    ctrl.config = dataclasses.replace(ctrl.config, hold_after_s=0)
+    for _ in range(60):
+        ctrl.update(Gesture.MOVE, (0.5, 0.5))
+        clock.tick()
+    assert not ctrl.pointer_held
