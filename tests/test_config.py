@@ -33,3 +33,35 @@ def test_overlay_draws_without_camera():
     hand = Hand(tuple((0.5, 0.5) for _ in range(21)), "Right", 0.9)
     draw_overlay(frame, OverlayInfo(30.0, [hand], hand, "ok"), Config(), [(0, 1), (1, 2)])
     assert frame.any()
+
+
+# ------------------------------------------------------------- mini preview
+def test_mini_preview_is_the_default_and_full_preview_flag_switches():
+    from spark.app import build_parser, config_from_args
+
+    assert Config().preview_mode == "mini"
+    args = build_parser().parse_args(["--full-preview"])
+    assert config_from_args(args).preview_mode == "full"
+
+
+def test_mini_window_sits_in_bottom_right_and_keeps_aspect():
+    from spark.app import mini_window_rect
+
+    cfg = Config()
+    x, y, w, h = mini_window_rect((1920, 1080), (640, 480), cfg)
+    assert (w, h) == (cfg.mini_width_px, round(cfg.mini_width_px * 480 / 640))
+    assert x + w + cfg.mini_margin_px == 1920
+    assert y + h + cfg.mini_bottom_px == 1080
+
+
+def test_mini_window_never_goes_off_a_tiny_screen():
+    from spark.app import mini_window_rect
+
+    x, y, w, h = mini_window_rect((200, 100), (640, 480), Config())
+    assert x >= 0 and y >= 0 and w <= 200
+
+
+def test_bad_preview_settings_are_reported():
+    errors = Config(preview_mode="huge", mini_width_px=10).validate()
+    assert any("preview_mode" in e for e in errors)
+    assert any("mini_width_px" in e for e in errors)

@@ -62,6 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--camera", type=int, metavar="N", help="camera index (default 0)")
     p.add_argument("--dry-run", action="store_true", help="print actions instead of moving the mouse")
     p.add_argument("--no-preview", action="store_true", help="hide the preview window (for screen sharing)")
+    p.add_argument("--full-preview", action="store_true",
+                   help="show a normal preview window instead of the small always-on-top one")
     p.add_argument("--min-cutoff", type=float, help="One Euro min cutoff: lower = smoother, laggier (default 1.2)")
     p.add_argument("--beta", type=float, help="One Euro beta: higher = less lag on fast moves (default 0.01)")
 
@@ -98,6 +100,8 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None) -> Co
         changes["dry_run"] = True
     if args.no_preview:
         changes["show_preview"] = False
+    if args.full_preview:
+        changes["preview_mode"] = "full"
     if args.min_cutoff is not None:
         changes["min_cutoff"] = args.min_cutoff
     if args.beta is not None:
@@ -280,7 +284,7 @@ def run(
 
     code = EXIT_OK
     try:
-        _loop(config, tracker, controller)
+        _loop(config, tracker, controller, actuator.screen_size())
     except CameraError as exc:
         _err(f"camera error: {exc}")
         code = EXIT_CAMERA
@@ -304,12 +308,47 @@ def run(
     return code
 
 
-def _loop(config: Config, tracker, controller: Controller) -> None:
+def mini_window_rect(screen: tuple[int, int], frame: tuple[int, int],
+                     config: Config) -> tuple[int, int, int, int]:
+    """(x, y, width, height) of the mini preview in the bottom-right corner.
+
+    Keeps the camera's aspect ratio and never places the window off-screen.
+    """
+    sw, sh = screen
+    fw, fh = frame
+    w = min(config.mini_width_px, sw)
+    h = max(1, round(w * fh / fw))
+    x = max(0, sw - w - config.mini_margin_px)
+    y = max(0, sh - h - config.mini_bottom_px)
+    return x, y, w, h
+
+
+def _open_preview(cv2, config: Config, screen: tuple[int, int], frame_size: tuple[int, int]) -> None:
+    """Create the preview window; in mini mode make it small and always on top."""
+    if config.preview_mode != "mini":
+        cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
+        return
+    x, y, w, h = mini_window_rect(screen, frame_size, config)
+    # WINDOW_NORMAL lets OpenCV scale the full-size frame down to the window.
+    cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+    cv2.resizeWindow(WINDOW, w, h)
+    cv2.moveWindow(WINDOW, x, y)
+    topmost = getattr(cv2, "WND_PROP_TOPMOST", None)  # missing in some OpenCV builds
+    if topmost is not None:
+        try:
+            cv2.setWindowProperty(WINDOW, topmost, 1)
+        except cv2.error:
+            _err("could not keep the preview on top of other windows.")
+
+
+def _loop(config: Config, tracker, controller: Controller,
+          screen: tuple[int, int] = (1920, 1080)) -> None:
     cv2 = None
     if config.show_preview:
         import cv2
     recognizer = GestureRecognizer(config)
     fps = _FPS(config.fps_smoothing)
+    window_open = False
 
     while True:
         frame = tracker.read()
@@ -332,6 +371,10 @@ def _loop(config: Config, tracker, controller: Controller) -> None:
                            controller.state, controller.palm_progress,
                            str(action) if action is not None and action.kind != "none" else "")
         draw_overlay(frame.image, info, config, tracker.connections)
+        if not window_open:
+            h, w = frame.image.shape[:2]
+            _open_preview(cv2, config, screen, (w, h))
+            window_open = True
         cv2.imshow(WINDOW, frame.image)
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), ord("Q"), 27):

@@ -123,7 +123,17 @@ desktop by running this once in PowerShell from the project folder:
 powershell -ExecutionPolicy Bypass -File scripts\create-desktop-shortcut.ps1
 ```
 
-Double-click the shortcut to start Spark. No activation step is needed.
+Double-click the shortcut to start Spark. No activation step is needed, and
+the console window starts minimised in the taskbar (open it to see Spark's
+messages). To start Spark with Windows, copy the shortcut into the folder that
+`Win + R` → `shell:startup` opens.
+
+### Mini preview
+
+By default the preview is a small window that stays **on top of other
+applications** in the bottom-right corner, so you can work in any app while
+seeing the camera. Drag it by its title bar to move it. For a normal-size
+window use `--full-preview`.
 
 ### Stopping
 

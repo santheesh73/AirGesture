@@ -23,6 +23,9 @@ $shortcut.WorkingDirectory = $project
 $shortcut.Description = 'Control the mouse with one hand in front of the webcam'
 # A standard Windows icon; Spark ships no icon file of its own.
 $shortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,43"
+# 7 = start minimised: the console (Spark's messages) waits in the taskbar,
+# and only the small camera preview shows on screen.
+$shortcut.WindowStyle = 7
 $shortcut.Save()
 
 Write-Host "[spark] Shortcut created: $link"

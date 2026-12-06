@@ -102,6 +102,15 @@ class Config:
 
     # --- App ------------------------------------------------------------
     show_preview: bool = True
+    #: "mini": a small always-on-top window in a screen corner, so you can work
+    #: in other applications while seeing the camera. "full": a normal window.
+    preview_mode: str = "mini"
+    #: Width of the mini preview; the height follows the camera's aspect ratio.
+    mini_width_px: int = 360
+    #: Gap between the mini preview and the right screen edge.
+    mini_margin_px: int = 24
+    #: Gap above the bottom screen edge, leaving room for the Windows taskbar.
+    mini_bottom_px: int = 72
     dry_run: bool = False
     #: Smoothing factor for the FPS read-out (exponential moving average).
     fps_smoothing: float = 0.1
@@ -197,4 +206,9 @@ class Config:
         errors.extend(f"binding: {e}" for e in binding_errors(self.bindings))
         check(isinstance(self.offline, bool), "offline must be true or false")
         in_range("fps_smoothing", 0.0, 1.0, lo_open=True)
+        check(self.preview_mode in ("mini", "full"),
+              f"preview_mode must be mini or full (got {self.preview_mode!r})")
+        int_range("mini_width_px", 160, 1920)
+        int_range("mini_margin_px", 0, 500)
+        int_range("mini_bottom_px", 0, 500)
         return errors
