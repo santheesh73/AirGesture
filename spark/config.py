@@ -122,6 +122,11 @@ class Config:
     # --- Custom gestures -------------------------------------------------
     #: Gesture name -> action for the remappable poses (see spark/bindings.py).
     bindings: Mapping[str, str] = field(default_factory=lambda: dict(DEFAULT_BINDINGS))
+    #: The bindings file in use; Spark reloads it when it changes (e.g. after
+    #: Save in the settings window). None = no file.
+    gestures_path: Path | None = None
+    #: How often to check that file for changes, in seconds.
+    gestures_reload_s: float = 1.0
 
     # --- App ------------------------------------------------------------
     show_preview: bool = True
@@ -238,6 +243,7 @@ class Config:
         errors.extend(f"binding: {e}" for e in binding_errors(self.bindings))
         check(isinstance(self.offline, bool), "offline must be true or false")
         in_range("fps_smoothing", 0.0, 1.0, lo_open=True)
+        in_range("gestures_reload_s", 0.1, 60.0)
         check(self.preview_mode in ("mini", "full"),
               f"preview_mode must be mini or full (got {self.preview_mode!r})")
         int_range("mini_width_px", 160, 1920)
