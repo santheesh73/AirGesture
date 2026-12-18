@@ -4,8 +4,8 @@
 
 ### Control your computer with one hand and your webcam.
 
-Move the cursor, click, drag and drop, right click, scroll and change the volume,
-all without touching the mouse. **Fully local. Nothing leaves your machine.**
+Move the cursor, click, drag and drop, right click, scroll, change the volume
+and zoom with both hands, all without touching the mouse. **Fully local. Nothing leaves your machine.**
 
 [![CI](https://github.com/santheesh73/AirGesture/actions/workflows/ci.yml/badge.svg)](https://github.com/santheesh73/AirGesture/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776AB?logo=python&logoColor=white)
@@ -16,6 +16,7 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 [Install](#-installation) ·
 [Use](#-using-spark) ·
 [Gestures](#-gestures) ·
+[Two-hand zoom](#-two-hand-zoom-opt-in) ·
 [Mini preview](#-the-mini-preview) ·
 [Custom gestures](#-custom-gestures) ·
 [Options](#%EF%B8%8F-command-line-options) ·
@@ -122,11 +123,30 @@ folder. It replaces the desktop shortcut automatically.
 
 <br>
 
+Close Spark, then in the Spark folder:
+
+```bash
+git checkout main
+```
+
 ```bash
 git pull
 ```
 
 Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
+
+If `git pull` says **"divergent branches"** or **"unrelated histories"**, your
+copy predates a one-time history cleanup. Make it match GitHub instead
+(your `gestures.json`, `.venv` and shortcuts are kept, but your own edits to
+Spark's files are discarded, so run `git stash -u` first to keep them):
+
+```bash
+git fetch origin
+```
+
+```bash
+git reset --hard origin/main
+```
 
 </details>
 
@@ -154,6 +174,7 @@ Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
 | ✊ **Rest** | Fist | Nothing: use it to reposition your hand |
 | *Pinky* | Only the pinky up | Nothing by default; [bind it](#-custom-gestures) |
 | 🤘 *Rock* | Index + pinky up | Nothing by default; [bind it](#-custom-gestures) |
+| 🙌 **Zoom** *(opt-in)* | Pinch with **both** hands, then spread or close them | Zoom in / out; [turn it on](#-two-hand-zoom-opt-in) |
 
 While you pinch, the cursor **freezes**, so the click lands where you aimed.
 
@@ -380,6 +401,18 @@ override the settings window.
 </details>
 
 <details>
+<summary><b>Two-hand zoom does nothing</b></summary>
+
+- Tick **Turn on two-hand zoom** in Settings and click **Save** (or start
+  Spark with `--two-hands`).
+- Spark must be unlocked (🟢 **ACTIVE**), and both hands must be fully in
+  view: one left and one right hand at a similar distance from the camera.
+- Pinch with **both** hands at once; the bar shows `ZOOM` while it works.
+- It's ignored if your shortcut uses `--hand left` or `--hand right`.
+
+</details>
+
+<details>
 <summary><b>The cursor shakes or lags</b></summary>
 
 - Shakes when your hand is still: lower `--min-cutoff` (e.g. `0.8`).
@@ -482,7 +515,8 @@ Details and the full threat model: [SECURITY.md](SECURITY.md).
 | `filters.py` | One Euro smoothing filter |
 | `actions.py` | The only module touching the OS |
 | `security.py` | Rate limits, audit log, network kill-switch |
-| `bindings.py` | Custom gesture bindings and the hotkey allow-list |
+| `bindings.py` | Custom gesture bindings, the hotkey allow-list and the two-hand switch |
+| `settings_window.py` | The gesture settings window (Tk, loaded only when opened) |
 | `config.py` | Every tunable number, range-checked at start-up |
 
 The controller depends only on an `Actuator` protocol and an injectable clock,
