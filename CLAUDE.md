@@ -78,6 +78,8 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
   One Euro filter (1.2 / 0.01 / 1.0), `move_to` only when the integer position changes.
 - Two-hand zoom (opt-in via `--two-hands` or the settings checkbox, saved as `"TWO_HAND_ZOOM": "on"` in gestures.json): both hands LEFT_PINCH ⇒ ZOOM; pinch-to-pinch distance in hand sizes,
   0.3 per step, apart = in (Ctrl+wheel; Cmd +/- on macOS). Not remappable.
+- Click rewind: a pinch, or a one-shot click from a pose reached from MOVE, first moves the cursor back to
+  where it was `click_rewind_s` (0.25 s) before MOVE ended (folding drags the tip). 0 disables.
 - Pointer hold: still within 0.012 (picture fraction) for 1 s ⇒ cursor held until the pointer
   moves > 0.03; then it glides from the held spot (0.25 s). `hold_after_s = 0` disables.
 

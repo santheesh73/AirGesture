@@ -100,6 +100,11 @@ class Config:
     #: After letting go, the cursor glides from where it was held to your
     #: finger over about this long, instead of jumping.
     hold_resume_s: float = 0.25
+    #: Changing pose (index -> fist, index -> pinch) drags the fingertip, and
+    #: the cursor with it, before the new pose is recognised. A click then
+    #: goes back to where the cursor was this long before you left the
+    #: pointing pose. 0 turns it off.
+    click_rewind_s: float = 0.25
     #: Keep our own moves this many pixels inside the screen edges so we never
     #: trip the PyAutoGUI corner fail-safe ourselves.
     edge_margin_px: int = 1
@@ -242,6 +247,7 @@ class Config:
         if is_num(self.hold_radius) and is_num(self.hold_release):
             check(self.hold_radius < self.hold_release, "hold_radius must be smaller than hold_release")
         in_range("hold_resume_s", 0.0, 5.0)
+        in_range("click_rewind_s", 0.0, 1.0)
         check(self.pointer in ("tip", "knuckle"),
               f"pointer must be tip or knuckle (got {self.pointer!r})")
         check(isinstance(self.box_match_screen, bool), "box_match_screen must be true or false")

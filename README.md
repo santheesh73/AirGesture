@@ -176,7 +176,9 @@ git reset --hard origin/main
 | 🤘 *Rock* | Index + pinky up | Nothing by default; [bind it](#-custom-gestures) |
 | 🙌 **Zoom** *(opt-in)* | Pinch with **both** hands, then spread or close them | Zoom in / out; [turn it on](#-two-hand-zoom-opt-in) |
 
-While you pinch, the cursor **freezes**, so the click lands where you aimed.
+While you pinch, the cursor **freezes**, so the click lands where you aimed. A click made by
+changing pose (pinch, or a fist bound to a click) also goes back to where you were pointing
+just before, so the finger sliding as you fold it doesn't move the click.
 
 ### 🙌 Two-hand zoom (opt-in)
 
@@ -431,8 +433,16 @@ positive moves it down (easier to reach the top), negative moves it up.
 <details>
 <summary><b>Clicks land slightly off target</b></summary>
 
-Your fingertip moves as you pinch. Use `--pointer knuckle`: the knuckle stays
-still during a pinch.
+Folding your finger into a pinch or a fist drags the fingertip down for a
+moment before Spark recognises the new pose. Spark corrects for this: a click
+goes back to where the cursor was about **0.25 s before** you stopped pointing
+(`click_rewind_s` in `spark/config.py`; `0` turns it off).
+
+If clicks still land off target:
+
+- Change pose **quickly and cleanly**, from pointing straight to the fist or pinch.
+- Rest your finger on the target for **1 second** first, so the pointer holds.
+- Try `--pointer knuckle`: the knuckle barely moves when you fold your finger.
 
 </details>
 
