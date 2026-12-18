@@ -19,7 +19,7 @@ so it is built to be **local, minimal and safe by default**.
 |---|---|---|
 | S1 | Starts locked | `start_paused=True`. Nothing reaches the OS until an open palm is held for 1 s. |
 | S2 | Auto-lock | Locks after `--auto-lock` seconds (default 30) without a usable hand; `0` disables. |
-| S3 | One hand only | The tracker looks for 2 hands. If more than one allowed hand is visible, the frame is ignored (treated as "no hand"). `--hand left/right` restricts control to one side. |
+| S3 | One hand only | The tracker looks for 2 hands. If more than one allowed hand is visible, the frame is ignored (treated as "no hand"). `--hand left/right` restricts control to one side. **Opt-in exception:** with `--two-hands`, a single left + right pair of similar size (within 1.5×) may zoom, and only zoom: it never moves the cursor or clicks, does nothing while locked, and is capped at 3 steps per frame. Any other combination of hands is still ignored. |
 | S4 | Rate limits | At most 4 clicks per second (left + right combined, sliding window). At most 10 scroll notches and 3 volume steps per frame; the excess is dropped, not queued. |
 | S5 | Safe release | The mouse button is released on exit, `Ctrl+C`, lock, crash (`finally`) and hand loss. Losing the hand never clicks. |
 | S6 | Emergency stop | PyAutoGUI's corner fail-safe stays on. Spark never moves the cursor to an exact corner itself: it stays 1 px inside the screen edges. |

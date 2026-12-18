@@ -7,7 +7,7 @@ telemetry, and camera frames are never saved or sent anywhere.
 
 Targets: 25+ FPS, < 100 ms movement-to-cursor, ordinary laptop CPU.
 Platforms: Windows 10/11, macOS (Apple Silicon), Linux X11. 64-bit Python 3.10–3.13.
-Non-goals (v1): typing, two-hand gestures, custom gestures, background service, mobile/web.
+Non-goals (v1): typing, background service, mobile/web. Two-hand gestures exist only as opt-in zoom (`--two-hands`).
 
 ## Stack and gotchas
 
@@ -50,7 +50,7 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
 - Only `hand_tracker.py` touches the camera or model; only `actions.py` touches the OS.
   Everything else is pure logic with no I/O.
 - The controller depends on the `Actuator` protocol (`screen_size`, `move_to`,
-  `mouse_down`, `mouse_up`, `click(button)`, `scroll(notches)`, `volume(up)`, `hotkey(keys)`),
+  `mouse_down`, `mouse_up`, `click(button)`, `scroll(notches)`, `volume(up)`, `hotkey(keys)`, `zoom(steps)`),
   never on PyAutoGUI, and takes an injectable `clock` (default `time.monotonic`).
 - Per frame: capture → mirror → detect → select exactly one allowed hand → classify
   → debounce → state machine → smooth → actuator → preview.
@@ -76,13 +76,16 @@ tests/             conftest.py (make_hand, FakeClock), test_*.py
   Locked: nothing reaches the actuator.
 - Cursor: active box x 0.15–0.85, y 0.25–0.80 → screen, clamped 1 px inside the edges,
   One Euro filter (1.2 / 0.01 / 1.0), `move_to` only when the integer position changes.
+- Two-hand zoom (opt-in): both hands LEFT_PINCH ⇒ ZOOM; pinch-to-pinch distance in hand sizes,
+  0.3 per step, apart = in (Ctrl+wheel; Cmd +/- on macOS). Not remappable.
 - Pointer hold: still within 0.012 (picture fraction) for 1 s ⇒ cursor held until the pointer
   moves > 0.03; then it glides from the held spot (0.25 s). `hold_after_s = 0` disables.
 
 ## Security requirements (all mandatory, all tested)
 
 S1 start locked · S2 auto-lock after 30 s without a hand (0 disables) ·
-S3 one hand only (`num_hands=2`, >1 allowed hand ⇒ frame ignored) ·
+S3 one hand only (`num_hands=2`, >1 allowed hand ⇒ frame ignored); opt-in `--two-hands` accepts only
+a left + right pair with sizes within 1.5×, for zoom only (no cursor, ≤ 3 steps/frame, nothing while locked) ·
 S4 ≤ 4 clicks/s sliding window, ≤ 10 scroll notches and ≤ 3 volume steps per frame ·
 S5 always release the button (exit, Ctrl+C, lock, `finally`, hand loss), hand loss never clicks ·
 S6 PyAutoGUI fail-safe on, never move to exact corners ·

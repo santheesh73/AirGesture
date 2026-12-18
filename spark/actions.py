@@ -32,6 +32,7 @@ class Actuator(Protocol):
     def scroll(self, notches: int) -> None: ...
     def volume(self, up: bool) -> None: ...
     def hotkey(self, keys: tuple[str, ...]) -> None: ...
+    def zoom(self, steps: int) -> None: ...
 
 
 def _warn(msg: str) -> None:
@@ -122,6 +123,20 @@ class PyAutoGUIActuator:
         # Keys were checked against bindings.ALLOWED_KEYS when the config loaded.
         self._call(self._pg.hotkey, *keys)
 
+    def zoom(self, steps: int) -> None:
+        """Zoom in (steps > 0) or out, the way apps expect from a keyboard + mouse."""
+        if sys.platform == "darwin":
+            # macOS apps zoom with Command + / Command -.
+            for _ in range(abs(steps)):
+                self._call(self._pg.hotkey, "command", "=" if steps > 0 else "-")
+            return
+        # Windows and Linux: Ctrl + mouse wheel. Always release Ctrl.
+        self._pg.keyDown("ctrl")
+        try:
+            self.scroll(steps)
+        finally:
+            self._pg.keyUp("ctrl")
+
     def _warn_volume_once(self, why: str) -> None:
         if not self._volume_warned:
             self._volume_warned = True
@@ -167,6 +182,9 @@ class DryRunActuator:
 
     def hotkey(self, keys: tuple[str, ...]) -> None:
         self._record("hotkey", "+".join(keys))
+
+    def zoom(self, steps: int) -> None:
+        self._record("zoom", steps)
 
     # Test helpers -------------------------------------------------------
     def named(self, *names: str) -> list[tuple]:

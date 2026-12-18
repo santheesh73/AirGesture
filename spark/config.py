@@ -116,6 +116,15 @@ class Config:
     auto_lock_seconds: float = 30.0
     #: S3: which hand may control the computer: "any", "left" or "right".
     allowed_hand: str = "any"
+    #: Opt-in two-hand gestures (zoom). Relaxes S3 only for a matching
+    #: left + right pair of similar size; any other second hand is still ignored.
+    two_hands: bool = False
+    #: A pair counts only if the bigger hand is at most this many times the smaller.
+    two_hand_max_size_ratio: float = 1.5
+    #: Change in distance between the two pinches, in hand sizes, per zoom step.
+    zoom_step: float = 0.3
+    #: S4: never more zoom steps than this in one frame.
+    max_zoom_steps_per_frame: int = 3
     #: S4: click rate limit (left + right combined) over a sliding window.
     max_clicks_per_second: float = 4.0
     click_window_s: float = 1.0
@@ -244,6 +253,12 @@ class Config:
 
         check(isinstance(self.start_paused, bool), "start_paused must be true or false")
         in_range("auto_lock_seconds", 0.0, 86400.0)
+        check(isinstance(self.two_hands, bool), "two_hands must be true or false")
+        if self.two_hands is True:
+            check(self.allowed_hand == "any", "two_hands needs allowed_hand any (both hands take part)")
+        in_range("two_hand_max_size_ratio", 1.0, 5.0)
+        in_range("zoom_step", 0.0, 5.0, lo_open=True)
+        int_range("max_zoom_steps_per_frame", 1, 20)
         check(self.allowed_hand in ("any", "left", "right"),
               f"allowed_hand must be any, left or right (got {self.allowed_hand!r})")
         in_range("max_clicks_per_second", 0.0, 20.0, lo_open=True)

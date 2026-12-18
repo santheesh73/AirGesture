@@ -331,3 +331,28 @@ def select_hand(hands: Sequence[Hand], allowed: str = "any") -> tuple[Hand | Non
     if len(candidates) > 1:
         return None, "multiple"
     return candidates[0], "ok"
+
+
+def select_pair(hands: Sequence[Hand], max_size_ratio: float,
+                aspect: float = 1.0) -> tuple[Hand, Hand] | None:
+    """(left, right) when exactly two hands form one person's pair, else None.
+
+    Two-hand gestures (opt-in) need one left and one right hand of similar size;
+    anything else, such as a second person's hand, is not a pair, and the frame
+    is ignored as before (S3).
+    """
+    from spark.gestures import measure
+
+    if len(hands) != 2:
+        return None
+    by_side = {h.handedness.lower(): h for h in hands}
+    if set(by_side) != {"left", "right"}:
+        return None
+    sizes = [measure(h.landmarks, aspect) for h in hands]
+    if any(m is None for m in sizes):
+        return None
+    big = max(m.hand_size for m in sizes)  # type: ignore[union-attr]
+    small = min(m.hand_size for m in sizes)  # type: ignore[union-attr]
+    if big > small * max_size_ratio:
+        return None
+    return by_side["left"], by_side["right"]

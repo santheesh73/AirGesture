@@ -39,6 +39,8 @@ class Gesture(Enum):
     # Extra poses with no default action, for custom bindings.
     PINKY = "PINKY"  # only the pinky up
     ROCK = "ROCK"  # index + pinky up
+    # Two-hand gesture (opt-in, Config.two_hands): never remappable.
+    ZOOM = "ZOOM"  # both hands pinching; spread apart / together to zoom
 
 
 @dataclass(frozen=True)
@@ -163,3 +165,19 @@ class GestureRecognizer:
     def update(self, landmarks: Sequence[Point], aspect: float = 1.0) -> Gesture:
         self.raw = classify(landmarks, self._config, self.raw, aspect)
         return self._debouncer.update(self.raw)
+
+
+def pinch_spread(left: Sequence[Point], right: Sequence[Point], aspect: float = 1.0) -> float | None:
+    """Distance between the two hands' pinch points, in (mean) hand sizes.
+
+    A pinch point is the midpoint of the thumb tip and index tip. Dividing by
+    hand size makes zooming feel the same near or far from the camera.
+    """
+    ml, mr = measure(left, aspect), measure(right, aspect)
+    if ml is None or mr is None:
+        return None
+
+    def point(lm: Sequence[Point]) -> Point:
+        return ((lm[THUMB_TIP][0] + lm[INDEX_TIP][0]) / 2, (lm[THUMB_TIP][1] + lm[INDEX_TIP][1]) / 2)
+
+    return _dist(point(left), point(right), aspect) / ((ml.hand_size + mr.hand_size) / 2)

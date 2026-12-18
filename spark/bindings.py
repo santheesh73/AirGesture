@@ -24,6 +24,7 @@ FIXED = {
     "MOVE": "moves the cursor",
     "LEFT_PINCH": "clicks and drags",
     "OPEN_PALM": "locks and unlocks",
+    "ZOOM": "zooms with two hands (--two-hands)",
 }
 
 DEFAULT_BINDINGS: Mapping[str, str] = {

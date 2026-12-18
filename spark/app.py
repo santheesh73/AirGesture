@@ -22,7 +22,7 @@ from spark import bindings as binding_rules
 from spark.bindings import BindingError
 from spark.config import CORNERS, DEFAULT_GESTURES_FILE, Config
 from spark.controller import Controller, State, fit_box_to_screen
-from spark.gestures import POINTERS, Gesture, GestureRecognizer
+from spark.gestures import POINTERS, Gesture, GestureRecognizer, pinch_spread
 from spark.hand_tracker import (
     CameraError,
     Hand,
@@ -30,6 +30,7 @@ from spark.hand_tracker import (
     ModelError,
     ensure_model,
     select_hand,
+    select_pair,
 )
 from spark.security import AuditLogActuator, disable_network
 
@@ -92,6 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
     sec = p.add_argument_group("security")
     sec.add_argument("--start-active", action="store_true",
                      help="start unlocked (default: start locked; open palm 1 s unlocks)")
+    sec.add_argument("--two-hands", action="store_true",
+                     help="allow two-hand zoom: pinch with both hands and spread them apart or together "
+                          "(only a matching left + right pair; any other second hand is still ignored)")
     sec.add_argument("--hand", choices=("any", "left", "right"),
                      help="only this hand may control the computer (default any)")
     sec.add_argument("--auto-lock", type=float, metavar="SECONDS",
@@ -136,6 +140,8 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None,
         changes["start_paused"] = False
     if args.hand is not None:
         changes["allowed_hand"] = args.hand
+    if args.two_hands:
+        changes["two_hands"] = True
     if args.auto_lock is not None:
         changes["auto_lock_seconds"] = args.auto_lock
     if args.offline:
@@ -265,7 +271,7 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact:
     )
 
     for hand in info.hands:
-        colour = _GREEN if hand is info.selected else _GREY
+        colour = _GREEN if hand is info.selected or info.reason == "two_hands" else _GREY
         pts = [(int(x * w), int(y * h)) for x, y in hand.landmarks]
         for a, b in connections:
             cv2.line(frame, pts[a], pts[b], colour, 2)
@@ -279,6 +285,7 @@ def draw_overlay(frame, info: OverlayInfo, config: Config, connections, compact:
         _draw_full_bar(cv2, frame, info, w)
     note = {
         "multiple": "More than one hand - ignored",
+        "two_hands": "Two hands: pinch both, then spread to zoom",
         "not_allowed": "Hand not allowed - ignored",
     }.get(info.reason)
     if note:
@@ -490,12 +497,24 @@ class _BindingsWatcher:
         _err("gesture settings reloaded.")
 
 
+def _two_hand_frame(pair, recognizers, controller: Controller, aspect: float) -> Gesture:
+    """Feed one two-hand frame to the controller. Returns the gesture to show."""
+    left = recognizers[0].update(pair[0].landmarks, aspect)
+    right = recognizers[1].update(pair[1].landmarks, aspect)
+    both_pinching = left is Gesture.LEFT_PINCH and right is Gesture.LEFT_PINCH
+    spread = pinch_spread(pair[0].landmarks, pair[1].landmarks, aspect) if both_pinching else None
+    controller.two_hands(spread)
+    return Gesture.ZOOM if controller.zooming else Gesture.NONE
+
+
 def _loop(config: Config, tracker, controller: Controller,
           screen: tuple[int, int] = (1920, 1080)) -> None:
     cv2 = None
     if config.show_preview:
         import cv2
     recognizer = GestureRecognizer(config)
+    # Two-hand zoom: each hand of the pair gets its own debouncer.
+    pair_recognizers = (GestureRecognizer(config), GestureRecognizer(config))
     fps = _FPS(config.fps_smoothing)
     window_open = False
     shown_size: tuple[int, int] | None = None
@@ -522,16 +541,26 @@ def _loop(config: Config, tracker, controller: Controller,
             box_for = frame.image.shape[:2]
             base = dataclasses.replace(config, bindings=controller.config.bindings)
             controller.config = fit_box_to_screen(base, (box_for[1], box_for[0]), screen)
-        hand, reason = select_hand(frame.hands, config.allowed_hand)
-        if hand is not None:
-            gesture = recognizer.update(hand.landmarks, frame.aspect)
-            controller.update(gesture, hand.landmarks[POINTERS[config.pointer]])
+        pair = select_pair(frame.hands, config.two_hand_max_size_ratio, frame.aspect) if config.two_hands else None
+        if pair is not None:
+            # Opt-in two-hand zoom: one person's left + right pair (S3 still
+            # ignores any other second hand). The cursor stays put.
+            hand, reason = None, "two_hands"
+            recognizer.reset()
+            gesture = _two_hand_frame(pair, pair_recognizers, controller, frame.aspect)
         else:
-            # No hand, a disallowed hand or two hands (S3): nothing may act.
-            controller.update(None, None)
-            if controller.hand_lost:
-                recognizer.reset()
-            gesture = Gesture.NONE
+            for r in pair_recognizers:
+                r.reset()
+            hand, reason = select_hand(frame.hands, config.allowed_hand)
+            if hand is not None:
+                gesture = recognizer.update(hand.landmarks, frame.aspect)
+                controller.update(gesture, hand.landmarks[POINTERS[config.pointer]])
+            else:
+                # No hand, a disallowed hand or two hands (S3): nothing may act.
+                controller.update(None, None)
+                if controller.hand_lost:
+                    recognizer.reset()
+                gesture = Gesture.NONE
         rate = fps.tick(time.monotonic())
         watcher.poll(time.monotonic(), controller)
 
