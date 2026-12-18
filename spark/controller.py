@@ -19,6 +19,7 @@ import dataclasses
 import math
 
 import time
+from collections import deque
 from enum import Enum
 from typing import Callable, Mapping
 
@@ -118,6 +119,10 @@ class Controller:
         self._fx = OneEuroFilter(config.min_cutoff, config.beta, config.d_cutoff)
         self._fy = OneEuroFilter(config.min_cutoff, config.beta, config.d_cutoff)
         self._last_pos: tuple[int, int] | None = None
+        # Recent cursor positions, and when the pointing pose ended: a click
+        # after a pose change goes back to where the user was aiming.
+        self._trail: deque[tuple[float, tuple[int, int]]] = deque(maxlen=90)
+        self._left_move_at: float | None = None
         self._lost_since: float | None = None
         # Pointer hold (see Config.hold_after_s).
         self._still_from: Point | None = None
@@ -282,6 +287,10 @@ class Controller:
         if gesture is not self._prev_gesture:
             # A new gesture starts fresh: no carried-over scroll/volume travel,
             # and its one-shot action may fire once.
+            if self._prev_gesture is Gesture.MOVE:
+                self._left_move_at = now
+            elif gesture is Gesture.MOVE:
+                self._left_move_at = None
             self._prev_gesture = gesture
             self._latched = False
             self._scroll_ref = None
@@ -291,6 +300,7 @@ class Controller:
             self._move(anchor, now)
         elif gesture is Gesture.LEFT_PINCH:
             # The cursor freezes here so the click lands where the user aimed.
+            self._rewind()
             self.state = State.PINCHING
             self._pinch_start = now
         else:
@@ -313,6 +323,8 @@ class Controller:
             return
         self._latched = True
         self._last_fire[gesture] = now
+        if action.kind in ("left_click", "right_click", "double_click"):
+            self._rewind()
         if action.kind == "left_click":
             self._click("left")
         elif action.kind == "right_click":
@@ -324,6 +336,26 @@ class Controller:
                 self.actuator.hotkey(action.keys)
             else:
                 self.hotkeys_refused += 1
+
+    def _rewind(self) -> None:
+        """Put the cursor back where it was just before the pointing pose ended.
+
+        Folding the index finger into a fist or a pinch drags the fingertip
+        for a few frames while it still counts as pointing, so without this
+        the click lands below the target.
+        """
+        if self._left_move_at is None or not self._trail or self.config.click_rewind_s <= 0:
+            return
+        cutoff = self._left_move_at - self.config.click_rewind_s
+        target = self._trail[0][1]
+        for t, pos in self._trail:
+            if t > cutoff:
+                break
+            target = pos
+        self._left_move_at = None  # once per pose change
+        if target != self._last_pos:
+            self.actuator.move_to(*target)
+            self._last_pos = target
 
     def _click(self, button: str, count: int = 1) -> None:
         # S4: at most max_clicks_per_second clicks, left and right combined.
@@ -432,6 +464,8 @@ class Controller:
 
     def _reset_tracking(self) -> None:
         self._reset_hold()
+        self._trail.clear()
+        self._left_move_at = None
         self._fx.reset()
         self._fy.reset()
         self._scroll_ref = None
@@ -459,3 +493,4 @@ class Controller:
         if pos != self._last_pos:
             self.actuator.move_to(*pos)
             self._last_pos = pos
+        self._trail.append((now, pos))

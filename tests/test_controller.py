@@ -328,3 +328,46 @@ def test_moving_hand_never_holds_and_hold_can_be_disabled():
         ctrl.update(Gesture.MOVE, (0.5, 0.5))
         clock.tick()
     assert not ctrl.pointer_held
+
+
+def _aim_then_fold(ctrl, clock, final):
+    """Point still at a target, then fold the finger (tip slides down) into ``final``."""
+    feed(ctrl, clock, G.MOVE, anchor=(0.5, 0.5), frames=20)
+    aimed = ctrl._last_pos
+    feed(ctrl, clock, G.MOVE, anchor=(0.5, 0.5), frames=4, dy=0.02)  # folding, still "pointing"
+    assert ctrl._last_pos[1] > aimed[1] + 50  # the cursor has slid down
+    feed(ctrl, clock, final, anchor=(0.5, 0.6), frames=3)
+    return aimed
+
+
+def test_fist_double_click_lands_where_you_aimed(clock):
+    ctrl, act = make(clock, bindings={**Config().bindings, "FIST": "double_click"}, hold_after_s=0.0)
+    aimed = _aim_then_fold(ctrl, clock, G.FIST)
+    assert act.non_moves() == [("click", "left"), ("click", "left")]
+    assert act.position == aimed
+
+
+def test_pinch_click_lands_where_you_aimed(clock):
+    ctrl, act = make(clock, hold_after_s=0.0)
+    aimed = _aim_then_fold(ctrl, clock, G.LEFT_PINCH)
+    feed(ctrl, clock, G.MOVE, anchor=(0.5, 0.6), frames=1)  # release: click
+    assert ("click", "left") in act.non_moves()
+    click_at = [c for c in act.calls if c[0] in ("move_to", "click")]
+    last_move_before_click = [c for c in click_at[:click_at.index(("click", "left"))] if c[0] == "move_to"][-1]
+    assert last_move_before_click[1:] == aimed
+
+
+def test_rewind_can_be_turned_off(clock):
+    ctrl, act = make(clock, bindings={**Config().bindings, "FIST": "double_click"},
+                     hold_after_s=0.0, click_rewind_s=0.0)
+    aimed = _aim_then_fold(ctrl, clock, G.FIST)
+    assert act.position != aimed
+
+
+def test_no_rewind_when_the_pose_did_not_come_from_pointing(clock):
+    ctrl, act = make(clock, bindings={**Config().bindings, "FIST": "double_click"}, hold_after_s=0.0)
+    feed(ctrl, clock, G.MOVE, anchor=(0.5, 0.5), frames=20)
+    feed(ctrl, clock, G.SCROLL, anchor=(0.5, 0.5), frames=5)
+    before = len([c for c in act.calls if c[0] == "move_to"])
+    feed(ctrl, clock, G.FIST, anchor=(0.5, 0.5), frames=3)
+    assert len([c for c in act.calls if c[0] == "move_to"]) == before
