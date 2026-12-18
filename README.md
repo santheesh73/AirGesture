@@ -4,8 +4,8 @@
 
 ### Control your computer with one hand and your webcam.
 
-Move the cursor, click, drag and drop, right click, scroll and change the volume,
-all without touching the mouse. **Fully local. Nothing leaves your machine.**
+Move the cursor, click, drag and drop, right click, scroll, change the volume
+and zoom with both hands, all without touching the mouse. **Fully local. Nothing leaves your machine.**
 
 [![CI](https://github.com/santheesh73/AirGesture/actions/workflows/ci.yml/badge.svg)](https://github.com/santheesh73/AirGesture/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776AB?logo=python&logoColor=white)
@@ -16,6 +16,7 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 [Install](#-installation) ·
 [Use](#-using-spark) ·
 [Gestures](#-gestures) ·
+[Two-hand zoom](#-two-hand-zoom-opt-in) ·
 [Mini preview](#-the-mini-preview) ·
 [Custom gestures](#-custom-gestures) ·
 [Options](#%EF%B8%8F-command-line-options) ·
@@ -30,10 +31,10 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 
 | | |
 |---|---|
-| 🖐️ **Natural gestures** | Point to move, pinch to click, hold the pinch to drag. Two fingers scroll, three change the volume. |
+| 🖐️ **Natural gestures** | Point to move, pinch to click, hold the pinch to drag. Two fingers scroll, three change the volume. Pinch with both hands to zoom (opt-in). |
 | 🪟 **Works alongside your apps** | A small always-on-top camera preview sits in a screen corner while you work in any application. |
 | 🎛️ **Customisable** | A settings window, one click away in the preview, maps poses to clicks, scrolling, volume or shortcuts such as `alt+tab`. Changes apply instantly. |
-| 🔒 **Safe by default** | Starts locked, locks itself when you leave, ignores a second hand, rate-limits clicks and checks the hand model's integrity. |
+| 🔒 **Safe by default** | Starts locked, locks itself when you leave, ignores a second hand unless you turn on two-hand zoom, rate-limits clicks and checks the hand model's integrity. |
 | 🕵️ **Private** | No server, no account, no telemetry. Camera frames are never saved or sent anywhere. |
 | ⚡ **Fast** | 25+ FPS and under 100 ms from movement to cursor on an ordinary laptop CPU. |
 
@@ -122,11 +123,30 @@ folder. It replaces the desktop shortcut automatically.
 
 <br>
 
+Close Spark, then in the Spark folder:
+
+```bash
+git checkout main
+```
+
 ```bash
 git pull
 ```
 
 Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
+
+If `git pull` says **"divergent branches"** or **"unrelated histories"**, your
+copy predates a one-time history cleanup. Make it match GitHub instead
+(your `gestures.json`, `.venv` and shortcuts are kept, but your own edits to
+Spark's files are discarded, so run `git stash -u` first to keep them):
+
+```bash
+git fetch origin
+```
+
+```bash
+git reset --hard origin/main
+```
 
 </details>
 
@@ -154,13 +174,15 @@ Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
 | ✊ **Rest** | Fist | Nothing: use it to reposition your hand |
 | *Pinky* | Only the pinky up | Nothing by default; [bind it](#-custom-gestures) |
 | 🤘 *Rock* | Index + pinky up | Nothing by default; [bind it](#-custom-gestures) |
+| 🙌 **Zoom** *(opt-in)* | Pinch with **both** hands, then spread or close them | Zoom in / out; [turn it on](#-two-hand-zoom-opt-in) |
 
 While you pinch, the cursor **freezes**, so the click lands where you aimed.
 
 ### 🙌 Two-hand zoom (opt-in)
 
-Start Spark with `--two-hands` (on Windows, add it to the end of the Spark
-shortcut's **Target**). Then:
+Turn it on in the **[settings window](#the-easy-way-the-settings-window)**:
+tick **Turn on two-hand zoom** and click **Save**. A running Spark picks it up
+within a second. (Or start Spark with `--two-hands`.) Then:
 
 1. Raise **both hands** and **pinch** with each (thumb to index tip).
 2. **Spread them apart** to zoom in, **bring them together** to zoom out.
@@ -244,17 +266,21 @@ the same, so no binding can weaken the safety features.
 
 1. Pick an action for each gesture from its drop-down.
 2. For **Keyboard shortcut**, type the keys in the box next to it, e.g. `alt+tab`.
-3. Click **Save**. A running Spark switches to the new gestures **within a
+3. Tick **Turn on two-hand zoom** if you want to [zoom with both hands](#-two-hand-zoom-opt-in).
+4. Click **Save**. A running Spark switches to the new gestures **within a
    second**: no restart needed.
 
 Your choices are saved to `gestures.json` in the Spark folder and loaded
-every time Spark starts. **Reset to defaults** puts everything back.
+every time Spark starts. **Reset to defaults** puts everything back (and
+turns two-hand zoom off).
 Only one settings window opens at a time, and Spark keeps tracking your
 hand while it is open.
 
 > ℹ️ If you start Spark with `--gestures FILE`, the Settings button edits
 > that file instead of `gestures.json`. If a saved file has a mistake, Spark
-> keeps your previous gestures and prints why.
+> keeps your previous gestures and prints why. Two-hand zoom can't be combined
+> with `--hand left` or `--hand right`: if you start Spark with one of those,
+> the checkbox is ignored.
 
 ### Advanced: write the file yourself
 
@@ -266,9 +292,12 @@ hand while it is open.
   "ROCK": "hotkey:alt+tab",
   "PINKY": "hotkey:ctrl+c",
   "FIST": "hotkey:ctrl+v",
-  "RIGHT_PINCH": "right_click"
+  "RIGHT_PINCH": "right_click",
+  "TWO_HAND_ZOOM": "on"
 }
 ```
+
+`TWO_HAND_ZOOM` is `"on"` or `"off"` (the settings window's checkbox).
 
 Check it without starting the camera:
 
@@ -368,6 +397,18 @@ integrity error. Every message starts with `[spark]`; errors go to stderr.
 Check the end of your Spark shortcut's **Target** (right-click → Properties).
 If it contains `--gestures some-file.json` or `--bind ...`, remove it: those
 override the settings window.
+
+</details>
+
+<details>
+<summary><b>Two-hand zoom does nothing</b></summary>
+
+- Tick **Turn on two-hand zoom** in Settings and click **Save** (or start
+  Spark with `--two-hands`).
+- Spark must be unlocked (🟢 **ACTIVE**), and both hands must be fully in
+  view: one left and one right hand at a similar distance from the camera.
+- Pinch with **both** hands at once; the bar shows `ZOOM` while it works.
+- It's ignored if your shortcut uses `--hand left` or `--hand right`.
 
 </details>
 
@@ -474,7 +515,8 @@ Details and the full threat model: [SECURITY.md](SECURITY.md).
 | `filters.py` | One Euro smoothing filter |
 | `actions.py` | The only module touching the OS |
 | `security.py` | Rate limits, audit log, network kill-switch |
-| `bindings.py` | Custom gesture bindings and the hotkey allow-list |
+| `bindings.py` | Custom gesture bindings, the hotkey allow-list and the two-hand switch |
+| `settings_window.py` | The gesture settings window (Tk, loaded only when opened) |
 | `config.py` | Every tunable number, range-checked at start-up |
 
 The controller depends only on an `Actuator` protocol and an injectable clock,
