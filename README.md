@@ -157,6 +157,20 @@ Then run `install.bat` (Windows) or `bash install.sh` (macOS/Linux) again.
 
 While you pinch, the cursor **freezes**, so the click lands where you aimed.
 
+### 🙌 Two-hand zoom (opt-in)
+
+Start Spark with `--two-hands` (on Windows, add it to the end of the Spark
+shortcut's **Target**). Then:
+
+1. Raise **both hands** and **pinch** with each (thumb to index tip).
+2. **Spread them apart** to zoom in, **bring them together** to zoom out.
+3. Open the pinches to stop. The bar shows `ZOOM` while zooming.
+
+It zooms like Ctrl + mouse wheel (Command + / − on macOS), so it works in
+browsers, maps, photos and documents. For safety, only one person's left +
+right pair counts: two right hands, or hands of very different sizes, are
+still ignored, and nothing happens while Spark is locked.
+
 **Pointer hold:** rest your finger in one spot for **1 second** and the cursor
 holds still there: the yellow circle fills in and the bar shows `(HOLD)`.
 Trembling or pinching can't nudge it. Move your finger clearly to carry on;
@@ -323,6 +337,7 @@ Combine any of these, for example
 | `--list-gestures` | Show bindings and allowed keys, then exit |
 | **Security** | |
 | `--start-active` | Start unlocked (default: locked) |
+| `--two-hands` | Allow [two-hand zoom](#-two-hand-zoom-opt-in) (a matching left + right pair only) |
 | `--hand any\|left\|right` | Only this hand may control the computer |
 | `--auto-lock SECONDS` | Lock after this long without a hand (default 30; `0` disables) |
 | `--offline` | Never touch the network; fails clearly if the model is missing |

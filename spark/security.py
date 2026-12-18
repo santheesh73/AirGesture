@@ -116,6 +116,10 @@ class AuditLogActuator:
         self.inner.hotkey(keys)
         self.log_event("hotkey", keys="+".join(keys))
 
+    def zoom(self, steps: int) -> None:
+        self.inner.zoom(steps)
+        self.log_event("zoom", steps=steps)
+
 
 class NetworkDisabledError(OSError):
     """Raised by any network attempt after disable_network()."""

@@ -126,6 +126,8 @@ class Controller:
         self._held_pos: tuple[float, float] | None = None
         self._offset = (0.0, 0.0)  # glide from the held spot after letting go
         self._offset_t = 0.0
+        self._zoom_ref: float | None = None
+        self.zooming = False  # both hands are pinching (two-hand zoom)
         self._palm_since: float | None = None
         self._palm_fired = False
         self._pinch_start = 0.0
@@ -163,6 +165,40 @@ class Controller:
         self.config = dataclasses.replace(self.config, bindings=dict(bindings))
         self.actions = {Gesture[name]: parse_action(action) for name, action in bindings.items()}
 
+    def two_hands(self, spread: float | None) -> None:
+        """Advance one frame with a valid two-hand pair (opt-in, Config.two_hands).
+
+        ``spread`` is the distance between the two pinches in hand sizes, or
+        None when the hands are not both pinching. The cursor does not move.
+        """
+        self._lost_since = None  # hands are present: no hand-loss or auto-lock
+        self.last_gesture = Gesture.ZOOM if spread is not None else Gesture.NONE
+        if self.state is State.LOCKED:
+            self._zoom_ref, self.zooming = None, False
+            return  # S1: nothing reaches the actuator while locked
+        if self.state is State.DRAGGING:
+            self.actuator.mouse_up()  # S5: never leave the button held
+        self.state = State.ACTIVE  # an unfinished pinch is dropped, never clicked
+        self._reset_tracking()
+        self._palm_since, self._palm_fired = None, False
+        self.zooming = spread is not None
+        if spread is None:
+            self._zoom_ref = None
+            return
+        if self._zoom_ref is None:
+            self._zoom_ref = spread
+            return
+        step = self.config.zoom_step
+        steps = int((spread - self._zoom_ref) / step)  # apart = zoom in
+        self._zoom_ref += steps * step
+        cap = self.config.max_zoom_steps_per_frame
+        if abs(steps) > cap:
+            # S4: a tracking glitch must not zoom wildly; drop the excess.
+            steps = cap if steps > 0 else -cap
+            self._zoom_ref = spread
+        if steps:
+            self.actuator.zoom(steps)
+
     def update(self, gesture: Gesture | None, anchor: Point | None) -> None:
         """Advance one frame. ``gesture=None`` means no usable hand this frame."""
         now = self.clock()
@@ -171,6 +207,7 @@ class Controller:
             return
         self._lost_since = None
         self.last_gesture = gesture
+        self._zoom_ref, self.zooming = None, False
 
         if self._palm_toggle(gesture, now):
             return
