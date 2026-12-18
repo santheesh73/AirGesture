@@ -3,7 +3,8 @@
 A small Tk window: one row per remappable gesture, a drop-down for its action
 and a box for the keys of a keyboard shortcut. Saving writes the same JSON file
 Spark reads at start-up (``gestures.json`` in the project folder), after
-checking it with the same rules as ``--gestures``.
+checking it with the same rules as ``--gestures``. A checkbox also switches
+two-hand zoom on or off (stored as ``"TWO_HAND_ZOOM": "on"/"off"``).
 
 Tk is imported lazily so the rest of Spark, and the tests, never need it.
 The form logic (``form_to_bindings`` / ``bindings_to_form``) is pure.
@@ -73,10 +74,19 @@ def load_saved(path: Path) -> dict[str, str]:
         return dict(rules.DEFAULT_BINDINGS)
 
 
-def save(path: Path, bindings: Mapping[str, str]) -> None:
-    """Write the bindings atomically, so a crash never leaves half a file."""
+def load_two_hands(path: Path) -> bool:
+    """Whether two-hand zoom is switched on in the saved file (off if missing or broken)."""
+    try:
+        return path.exists() and rules.load_options(path).get("TWO_HAND_ZOOM") == "on"
+    except rules.BindingError:
+        return False
+
+
+def save(path: Path, bindings: Mapping[str, str], two_hands: bool = False) -> None:
+    """Write the bindings (and the two-hand switch) atomically, so a crash never leaves half a file."""
+    data = {**dict(bindings), "TWO_HAND_ZOOM": "on" if two_hands else "off"}
     tmp = path.with_suffix(path.suffix + ".part")
-    tmp.write_text(json.dumps(dict(bindings), indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
 
 
@@ -132,6 +142,16 @@ def open_window(path: Path) -> int:
     ttk.Label(frame, text="Shortcut keys: e.g. ctrl+c, alt+tab, win+d (up to 4 keys).",
               foreground="#666").grid(row=n, column=0, columnspan=4, sticky="w", pady=(10, 0))
 
+    ttk.Separator(frame).grid(row=n + 1, column=0, columnspan=4, sticky="ew", pady=(12, 8))
+    ttk.Label(frame, text="Two Hand Zoom",
+              font=("Segoe UI", 10, "bold")).grid(row=n + 2, column=0, sticky="w", padx=(0, 8))
+    ttk.Label(frame, text="Pinch both hands, spread apart / together",
+              foreground="#666").grid(row=n + 3, column=0, columnspan=2, sticky="w")
+    two_hands = tk.BooleanVar()
+    ttk.Checkbutton(frame, text="Turn on two-hand zoom", variable=two_hands).grid(
+        row=n + 2, column=2, columnspan=2, sticky="w")
+    n += 3
+
     def on_save() -> None:
         form = {g: (kinds[labels.index(c.get())], k.get()) for g, (c, k, _) in rows.items()}
         bindings, errors = form_to_bindings(form)
@@ -139,7 +159,7 @@ def open_window(path: Path) -> int:
             messagebox.showerror("Spark", "Please fix:\n\n" + "\n".join(errors), parent=root)
             return
         try:
-            save(path, bindings)
+            save(path, bindings, two_hands.get())
         except OSError as exc:
             messagebox.showerror("Spark", f"Could not save {path}:\n{exc}", parent=root)
             return
@@ -147,10 +167,14 @@ def open_window(path: Path) -> int:
 
     buttons = ttk.Frame(frame)
     buttons.grid(row=n + 1, column=0, columnspan=4, sticky="e", pady=(14, 0))
-    ttk.Button(buttons, text="Reset to defaults",
-               command=lambda: fill(rules.DEFAULT_BINDINGS)).grid(row=0, column=0, padx=(0, 8))
+    def reset() -> None:
+        fill(rules.DEFAULT_BINDINGS)
+        two_hands.set(False)
+
+    ttk.Button(buttons, text="Reset to defaults", command=reset).grid(row=0, column=0, padx=(0, 8))
     ttk.Button(buttons, text="Save", command=on_save).grid(row=0, column=1)
 
     fill(load_saved(path))
+    two_hands.set(load_two_hands(path))
     root.mainloop()
     return 0

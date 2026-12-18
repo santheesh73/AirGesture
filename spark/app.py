@@ -156,6 +156,11 @@ def config_from_args(args: argparse.Namespace, base: Config | None = None,
         if args.gestures is not None:
             merged = binding_rules.merge(binding_rules.load_file(args.gestures), merged)
             changes["gestures_path"] = Path(args.gestures)
+            if binding_rules.load_options(args.gestures).get("TWO_HAND_ZOOM") == "on":
+                if changes.get("allowed_hand", cfg.allowed_hand) == "any":
+                    changes["two_hands"] = True
+                else:
+                    _err("two-hand zoom is switched on in settings but needs --hand any; ignoring it.")
         if args.bind:
             merged = binding_rules.merge(binding_rules.parse_bind_args(args.bind), merged)
         changes["bindings"] = merged
@@ -465,8 +470,12 @@ def open_settings(gestures_path: Path, running=None):
 class _BindingsWatcher:
     """Reload the bindings file when it changes, e.g. after Save in the settings window."""
 
-    def __init__(self, path: Path | None, interval: float) -> None:
+    def __init__(self, path: Path | None, interval: float, two_hands: bool = False,
+                 allowed_hand: str = "any") -> None:
         self.path, self.interval = path, interval
+        #: Two-hand zoom switch; the settings checkbox can change it while running.
+        self.two_hands = two_hands
+        self._allowed_hand = allowed_hand
         self._next = 0.0
         self._stamp = self._mtime()
 
@@ -486,6 +495,7 @@ class _BindingsWatcher:
         self._stamp = stamp
         try:
             bindings = binding_rules.merge(binding_rules.load_file(self.path))
+            options = binding_rules.load_options(self.path)
         except BindingError as exc:
             _err(f"not reloading {self.path}: " + "; ".join(exc.errors))
             return
@@ -494,6 +504,7 @@ class _BindingsWatcher:
             _err(f"not reloading {self.path}: " + "; ".join(errors))
             return
         controller.set_bindings(bindings)
+        self.two_hands = options.get("TWO_HAND_ZOOM") == "on" and self._allowed_hand == "any"
         _err("gesture settings reloaded.")
 
 
@@ -521,7 +532,8 @@ def _loop(config: Config, tracker, controller: Controller,
     box_for: tuple[int, int] | None = None
     corner = config.mini_corner
     gestures_path = config.gestures_path or DEFAULT_GESTURES_FILE
-    watcher = _BindingsWatcher(gestures_path, config.gestures_reload_s)
+    watcher = _BindingsWatcher(gestures_path, config.gestures_reload_s,
+                               config.two_hands, config.allowed_hand)
     settings_proc = None
     clicked = {"settings": False}
 
@@ -541,7 +553,7 @@ def _loop(config: Config, tracker, controller: Controller,
             box_for = frame.image.shape[:2]
             base = dataclasses.replace(config, bindings=controller.config.bindings)
             controller.config = fit_box_to_screen(base, (box_for[1], box_for[0]), screen)
-        pair = select_pair(frame.hands, config.two_hand_max_size_ratio, frame.aspect) if config.two_hands else None
+        pair = select_pair(frame.hands, config.two_hand_max_size_ratio, frame.aspect) if watcher.two_hands else None
         if pair is not None:
             # Opt-in two-hand zoom: one person's left + right pair (S3 still
             # ignores any other second hand). The cursor stays put.

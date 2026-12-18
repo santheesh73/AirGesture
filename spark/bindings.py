@@ -148,7 +148,28 @@ def parse_bind_args(items: list[str]) -> dict[str, str]:
     return out
 
 
+#: Non-gesture switches the settings window stores in the same file, with
+#: their allowed values. They are kept apart from the gesture bindings.
+OPTIONS = {"TWO_HAND_ZOOM": ("on", "off")}
+
+
 def load_file(path: str | os.PathLike[str]) -> dict[str, str]:
+    """Gesture bindings from a JSON file (option keys left out). Raises BindingError."""
+    return {k: v for k, v in _read_json(path).items() if k.strip().upper() not in OPTIONS}
+
+
+def load_options(path: str | os.PathLike[str]) -> dict[str, str]:
+    """Option switches (e.g. ``TWO_HAND_ZOOM``) from a JSON file. Raises BindingError."""
+    found = {k.strip().upper(): v.strip().lower() for k, v in _read_json(path).items()
+             if k.strip().upper() in OPTIONS}
+    errors = [f"{k} must be one of {', '.join(OPTIONS[k])} (got {v!r})"
+              for k, v in found.items() if v not in OPTIONS[k]]
+    if errors:
+        raise BindingError(errors)
+    return found
+
+
+def _read_json(path: str | os.PathLike[str]) -> dict[str, str]:
     """Read a JSON bindings file: ``{"ROCK": "hotkey:ctrl+c", ...}``. Raises BindingError."""
     try:
         size = os.path.getsize(path)

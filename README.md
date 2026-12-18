@@ -30,10 +30,10 @@ all without touching the mouse. **Fully local. Nothing leaves your machine.**
 
 | | |
 |---|---|
-| 🖐️ **Natural gestures** | Point to move, pinch to click, hold the pinch to drag. Two fingers scroll, three change the volume. |
+| 🖐️ **Natural gestures** | Point to move, pinch to click, hold the pinch to drag. Two fingers scroll, three change the volume. Pinch with both hands to zoom (opt-in). |
 | 🪟 **Works alongside your apps** | A small always-on-top camera preview sits in a screen corner while you work in any application. |
 | 🎛️ **Customisable** | A settings window, one click away in the preview, maps poses to clicks, scrolling, volume or shortcuts such as `alt+tab`. Changes apply instantly. |
-| 🔒 **Safe by default** | Starts locked, locks itself when you leave, ignores a second hand, rate-limits clicks and checks the hand model's integrity. |
+| 🔒 **Safe by default** | Starts locked, locks itself when you leave, ignores a second hand unless you turn on two-hand zoom, rate-limits clicks and checks the hand model's integrity. |
 | 🕵️ **Private** | No server, no account, no telemetry. Camera frames are never saved or sent anywhere. |
 | ⚡ **Fast** | 25+ FPS and under 100 ms from movement to cursor on an ordinary laptop CPU. |
 
@@ -159,8 +159,9 @@ While you pinch, the cursor **freezes**, so the click lands where you aimed.
 
 ### 🙌 Two-hand zoom (opt-in)
 
-Start Spark with `--two-hands` (on Windows, add it to the end of the Spark
-shortcut's **Target**). Then:
+Turn it on in the **[settings window](#the-easy-way-the-settings-window)**:
+tick **Turn on two-hand zoom** and click **Save**. A running Spark picks it up
+within a second. (Or start Spark with `--two-hands`.) Then:
 
 1. Raise **both hands** and **pinch** with each (thumb to index tip).
 2. **Spread them apart** to zoom in, **bring them together** to zoom out.
@@ -244,17 +245,21 @@ the same, so no binding can weaken the safety features.
 
 1. Pick an action for each gesture from its drop-down.
 2. For **Keyboard shortcut**, type the keys in the box next to it, e.g. `alt+tab`.
-3. Click **Save**. A running Spark switches to the new gestures **within a
+3. Tick **Turn on two-hand zoom** if you want to [zoom with both hands](#-two-hand-zoom-opt-in).
+4. Click **Save**. A running Spark switches to the new gestures **within a
    second**: no restart needed.
 
 Your choices are saved to `gestures.json` in the Spark folder and loaded
-every time Spark starts. **Reset to defaults** puts everything back.
+every time Spark starts. **Reset to defaults** puts everything back (and
+turns two-hand zoom off).
 Only one settings window opens at a time, and Spark keeps tracking your
 hand while it is open.
 
 > ℹ️ If you start Spark with `--gestures FILE`, the Settings button edits
 > that file instead of `gestures.json`. If a saved file has a mistake, Spark
-> keeps your previous gestures and prints why.
+> keeps your previous gestures and prints why. Two-hand zoom can't be combined
+> with `--hand left` or `--hand right`: if you start Spark with one of those,
+> the checkbox is ignored.
 
 ### Advanced: write the file yourself
 
@@ -266,9 +271,12 @@ hand while it is open.
   "ROCK": "hotkey:alt+tab",
   "PINKY": "hotkey:ctrl+c",
   "FIST": "hotkey:ctrl+v",
-  "RIGHT_PINCH": "right_click"
+  "RIGHT_PINCH": "right_click",
+  "TWO_HAND_ZOOM": "on"
 }
 ```
+
+`TWO_HAND_ZOOM` is `"on"` or `"off"` (the settings window's checkbox).
 
 Check it without starting the camera:
 
